@@ -1,0 +1,845 @@
+package com.example.ui.components
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.ui.theme.AmberCopper
+import com.example.ui.theme.CopperBright
+import com.example.ui.theme.CyanEnergy
+import com.example.ui.theme.EmeraldGlow
+import com.example.ui.theme.HealthCrimson
+import com.example.ui.theme.IvoryCream
+import com.example.ui.theme.LocalGameHapticsEnabled
+import com.example.ui.theme.ObsidianForest
+import com.example.ui.theme.OilGold
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+class ChamferedShape(private val cornerCut: Dp = 12.dp) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val cut = with(density) { cornerCut.toPx() }.coerceAtMost(size.minDimension * 0.45f)
+        val path = Path().apply {
+            moveTo(cut, 0f)
+            lineTo(size.width - cut, 0f)
+            lineTo(size.width, cut)
+            lineTo(size.width, size.height - cut)
+            lineTo(size.width - cut, size.height)
+            lineTo(cut, size.height)
+            lineTo(0f, size.height - cut)
+            lineTo(0f, cut)
+            close()
+        }
+        return Outline.Generic(path)
+    }
+}
+
+enum class TexturedButtonStyle {
+    EMERALD,
+    COPPER,
+}
+
+/**
+ * Hand-painted PNG plaque button (`ui_btn_emerald` / `ui_btn_copper`) locked to its exact natural
+ * aspect ratio (560:252 / 560:245) so copper scrollwork and crystal facets are never stretched.
+ */
+@Composable
+fun GameTexturedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: TexturedButtonStyle = TexturedButtonStyle.EMERALD,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 620f),
+        label = "tex_btn_scale",
+    )
+    val haptics = LocalHapticFeedback.current
+    val hapticsOn = LocalGameHapticsEnabled.current
+
+    val plateRes = if (style == TexturedButtonStyle.EMERALD) {
+        R.drawable.ui_btn_emerald
+    } else {
+        R.drawable.ui_btn_copper
+    }
+    val naturalRatio = if (style == TexturedButtonStyle.EMERALD) {
+        560f / 252f
+    } else {
+        560f / 245f
+    }
+
+    val brightnessFilter = remember(pressed, enabled) {
+        when {
+            !enabled -> ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.25f) })
+            pressed -> ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.16f, 0f, 0f, 0f, 10f,
+                        0f, 1.16f, 0f, 0f, 10f,
+                        0f, 0f, 1.16f, 0f, 10f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+            else -> null
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(naturalRatio)
+            .scale(scale)
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = {
+                    if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val innerHPad = (maxWidth * 0.14f).coerceAtLeast(12.dp)
+        val innerVPad = (maxHeight * 0.14f).coerceAtLeast(4.dp)
+        Image(
+            painter = painterResource(id = plateRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            colorFilter = brightnessFilter,
+            modifier = Modifier.fillMaxSize(),
+        )
+        CompositionLocalProvider(
+            LocalContentColor provides if (enabled) IvoryCream else Color(0xFF94A3B8),
+            LocalTextStyle provides MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.Bold,
+                shadow = Shadow(
+                    color = ObsidianForest.copy(alpha = 0.94f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 4f,
+                ),
+            ),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = innerHPad, vertical = innerVPad),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
+    }
+}
+
+/**
+ * Hand-painted RPG toggle switch backed directly by `ui_switch_on` and `ui_switch_off` textures
+ * at their natural aspect ratios.
+ */
+@Composable
+fun GameImageToggleSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    switchHeight: Dp = 26.dp,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 620f),
+        label = "img_switch_scale",
+    )
+    val haptics = LocalHapticFeedback.current
+    val hapticsOn = LocalGameHapticsEnabled.current
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 82.dp, minHeight = 48.dp)
+            .scale(scale)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(!checked)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(
+            targetState = checked,
+            animationSpec = tween(durationMillis = 160),
+            label = "switch_texture",
+        ) { isOn ->
+            Image(
+                painter = painterResource(
+                    id = if (isOn) R.drawable.ui_switch_on else R.drawable.ui_switch_off
+                ),
+                contentDescription = if (isOn) "روشن" else "خاموش",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .height(switchHeight)
+                    .aspectRatio(469f / 150f),
+            )
+        }
+    }
+}
+
+/**
+ * Hand-painted bronze & crystal slider using `ui_slider_track` and `ui_slider_knob`.
+ */
+@Composable
+fun GameImageSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    modifier: Modifier = Modifier,
+) {
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val trackBmp = ImageBitmap.imageResource(id = R.drawable.ui_slider_track)
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .pointerInput(valueRange) {
+                    detectTapGestures { offset ->
+                        val nextFrac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        onValueChange(valueRange.start + nextFrac * span)
+                    }
+                }
+                .pointerInput(valueRange) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        val nextFrac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        onValueChange(valueRange.start + nextFrac * span)
+                    }
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val knobSize = 28.dp
+            val usableTrackWidth = (maxWidth - knobSize).coerceAtLeast(1.dp)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .padding(horizontal = 4.dp)
+                    .drawBehind {
+                        drawThreeSliceHorizontal(
+                            bmp = trackBmp,
+                            capSrcWidth = 54,
+                        )
+                        val padX = size.height * 0.42f
+                        val innerW = (size.width - padX * 2f).coerceAtLeast(1f)
+                        val fillW = innerW * fraction
+                        if (fillW > 2f) {
+                            drawRoundRect(
+                                brush = Brush.horizontalGradient(listOf(EmeraldGlow, CyanEnergy)),
+                                topLeft = Offset(padX, size.height * 0.30f),
+                                size = Size(fillW, size.height * 0.40f),
+                                cornerRadius = CornerRadius(4f, 4f),
+                            )
+                        }
+                    },
+            )
+
+            Image(
+                painter = painterResource(id = R.drawable.ui_slider_knob),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .offset(x = usableTrackWidth * fraction)
+                    .size(knobSize),
+            )
+        }
+    }
+}
+
+/**
+ * Animated painted Memory Crystal medallion loader (zero geometric Compose Canvas drawings).
+ */
+@Composable
+fun GamePulseLoader(
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+) {
+    val infinite = rememberInfiniteTransition(label = "pulse_crystal_loader")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "loader_scale",
+    )
+
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ui_medallion_frame),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Image(
+            painter = painterResource(id = R.drawable.ui_icon_save),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize(0.54f)
+                .scale(pulse),
+        )
+    }
+}
+
+/**
+ * Hand-painted standalone circular action medallion (`ui_hud_attack`, `ui_hud_dash`, `ui_hud_shield`,
+ * `ui_hud_lamp`, `ui_hud_medallion_tools`, `ui_hud_medallion_close`, `ui_hud_medallion_home`,
+ * `ui_hud_medallion_codex`) with squash feedback, radial cooldown arc, and optional gestures.
+ */
+@Composable
+fun GameImageMedallion(
+    @DrawableRes drawableRes: Int,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 54.dp,
+    isActive: Boolean = false,
+    cooldownProgress: Float = 0f,
+    onTap: () -> Unit = {},
+    onLongPress: (() -> Unit)? = null,
+    onPressHoldChange: ((Boolean) -> Unit)? = null,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressedState by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressedState || isActive) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.54f, stiffness = 660f),
+        label = "medallion_scale",
+    )
+    val haptics = LocalHapticFeedback.current
+    val hapticsOn = LocalGameHapticsEnabled.current
+
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val currentOnPressHoldChange by rememberUpdatedState(onPressHoldChange)
+
+    val gestureModifier = if (onLongPress != null || onPressHoldChange != null) {
+        Modifier.pointerInput(onLongPress != null, onPressHoldChange != null) {
+            detectTapGestures(
+                onPress = {
+                    currentOnPressHoldChange?.invoke(true)
+                    tryAwaitRelease()
+                    currentOnPressHoldChange?.invoke(false)
+                },
+                onTap = {
+                    if (currentOnPressHoldChange == null) {
+                        if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentOnTap()
+                    }
+                },
+                onLongPress = {
+                    val lp = currentOnLongPress
+                    if (lp != null) {
+                        if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        lp.invoke()
+                    }
+                },
+            )
+        }
+    } else {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = {
+                if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                currentOnTap()
+            },
+        )
+    }
+
+    val activeFilter = remember(isActive, pressedState) {
+        if (isActive || pressedState) {
+            ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.18f, 0f, 0f, 0f, 12f,
+                        0f, 1.18f, 0f, 0f, 12f,
+                        0f, 0f, 1.18f, 0f, 12f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+        } else null
+    }
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .scale(scale)
+            .then(gestureModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = drawableRes),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Fit,
+                colorFilter = activeFilter,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (cooldownProgress > 0.01f) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawArc(
+                        color = ObsidianForest.copy(alpha = 0.72f),
+                        startAngle = -90f,
+                        sweepAngle = 360f * cooldownProgress.coerceIn(0f, 1f),
+                        useCenter = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Ancient Mossy Stone & Cyan Rune Window (`ui_panel_codex`, 1280x691) locked to its exact natural
+ * aspect ratio so corner rune stones and copper clasps never stretch.
+ */
+@Composable
+fun GameCodexWindowFrame(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1280f / 691f)
+            .clickable(enabled = false) {},
+    ) {
+        val hPad = maxWidth * 0.105f
+        val topPad = maxHeight * 0.170f
+        val bottomPad = maxHeight * 0.185f + 6.dp
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_codex),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = hPad, end = hPad, top = topPad, bottom = bottomPad)
+                .clipToBounds(),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Widescreen Hammered Copper & Steel Settings Console (`ui_panel_settings_wide`, 1280x695,
+ * cavity X=[5.3%..94.6%], Y=[9.1%..89.8%]) locked to its exact natural aspect ratio.
+ */
+@Composable
+fun GameSettingsWindowFrame(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1280f / 695f)
+            .clickable(enabled = false) {},
+    ) {
+        val hPad = maxWidth * 0.085f
+        val vPad = maxHeight * 0.125f
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_settings_wide),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = hPad, vertical = vPad),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Settings Grid Slot Plate (`ui_settings_slot`, 900x295, cavity X=[2.3%..97.6%], Y=[7.5%..92.2%])
+ * locked strictly to its natural 3.05:1 aspect ratio (ZERO stretching).
+ */
+@Composable
+fun GameSettingsSlotCard(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier.aspectRatio(900f / 295f),
+    ) {
+        val hPad = maxWidth * 0.06f
+        val vPad = maxHeight * 0.135f
+        Image(
+            painter = painterResource(id = R.drawable.ui_settings_slot),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = hPad, vertical = vPad),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Wide Sleek Prologue Subtitle & Banner Plaque (`ui_panel_prologue_subtitle`, 1252x257,
+ * cavity X=[1.9%..97.9%], Y=[9.7%..88.3%]) locked strictly to its natural 4.87:1 aspect ratio.
+ */
+@Composable
+fun GamePrologueSubtitlePlaque(
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier.aspectRatio(1252f / 257f),
+    ) {
+        val hPad = maxWidth * 0.055f
+        val vPad = maxHeight * 0.15f
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_prologue_subtitle),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = hPad, vertical = vPad),
+            contentAlignment = contentAlignment,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Sculpted Codex Lore Row Plate (`ui_panel_row`, 1185x281, cavity X=[4.3%..89.1%], Y=[18.5%..81.1%])
+ * locked strictly to its natural 4.22:1 aspect ratio (ZERO stretching).
+ */
+@Composable
+fun GameImageRowPlate(
+    modifier: Modifier = Modifier,
+    dimmed: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1185f / 281f)
+            .alpha(if (dimmed) 0.72f else 1f),
+    ) {
+        val hPad = maxWidth * 0.07f
+        val vPad = maxHeight * 0.21f
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_row),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = hPad, vertical = vPad),
+            contentAlignment = Alignment.CenterStart,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Sculpted Portrait Status Plate (`ui_hud_portrait_plate`, 720x402): Pixel avatar sits behind
+ * the cutout circular bezel and 7 o'clock octagonal Level Crest socket; level number renders
+ * flush inside the painted copper crest, and stat bars fill the three recessed steel channels.
+ */
+@Composable
+fun SculptedPortraitStatusPlate(
+    level: Long,
+    hpFraction: Float,
+    hpText: String,
+    energyFraction: Float,
+    energyText: String,
+    oilFraction: Float,
+    oilText: String,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .width(208.dp)
+            .aspectRatio(720f / 402f),
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+
+        // 1) Pixel avatar tucked behind the circular cutout and octagonal level crest
+        val socketSize = w * 0.340f
+        Image(
+            painter = painterResource(id = R.drawable.pixel_head_avatar),
+            contentDescription = "پیکسل",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .offset(x = w * 0.2229f - socketSize / 2f, y = h * 0.5050f - socketSize / 2f)
+                .size(socketSize)
+                .clip(CircleShape),
+        )
+
+        // 2) Dynamic HP / Energy / Oil fills rendered BEHIND the punched-out metal frame
+        //    so the pointed chevron tips and left notches clip the bars cleanly to exact frame contours.
+        val barStartX = w * 0.495f
+        val barWidth = w * 0.459f
+        val barHeight = h * 0.096f
+        val barTopYs = listOf(h * 0.212f, h * 0.456f, h * 0.700f)
+        val barConfigs = listOf(
+            Triple(hpFraction, hpText, HealthCrimson),
+            Triple(energyFraction, energyText, CyanEnergy),
+            Triple(oilFraction, oilText, OilGold),
+        )
+
+        barTopYs.forEachIndexed { idx, topY ->
+            val (frac, _, color) = barConfigs[idx]
+            Box(
+                modifier = Modifier
+                    .offset(x = barStartX, y = topY)
+                    .size(width = barWidth, height = barHeight)
+                    .background(Color(0xFF0E1720))
+                    .drawBehind {
+                        val p = frac.coerceIn(0f, 1f)
+                        if (p > 0f) {
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    listOf(color.copy(alpha = 0.82f), color)
+                                ),
+                                size = Size(this.size.width * p, this.size.height),
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.35f),
+                                start = Offset(0f, 1.dp.toPx()),
+                                end = Offset(this.size.width * p, 1.dp.toPx()),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+                    },
+            )
+        }
+
+        // 3) Hand-painted ivory & hammered-copper bezel + punched bar channels + level crest frame ON TOP
+        Image(
+            painter = painterResource(id = R.drawable.ui_hud_portrait_plate),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // 4) Crisp Level numeral centered inside the integrated 7 o'clock octagonal crest socket
+        val crestW = w * 0.0889f
+        val crestH = h * 0.1667f
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.1049f - crestW / 2f, y = h * 0.7861f - crestH / 2f)
+                .size(width = crestW, height = crestH),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "$level",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = Shadow(ObsidianForest, Offset(0f, 1.5f), 3f),
+                ),
+                color = IvoryCream,
+                maxLines = 1,
+            )
+        }
+
+        // 5) Stat labels aligned cleanly inside the straight safe span of each channel
+        barTopYs.forEachIndexed { idx, topY ->
+            val (_, label, _) = barConfigs[idx]
+            Box(
+                modifier = Modifier
+                    .offset(x = w * 0.525f, y = topY)
+                    .size(width = w * 0.385f, height = barHeight),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(ObsidianForest, Offset(0f, 1f), 2f),
+                    ),
+                    color = IvoryCream,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun GameDustMotesLayer(
+    modifier: Modifier = Modifier,
+    count: Int = 28,
+) {
+    val transition = rememberInfiniteTransition(label = "dust_motes")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "dust_phase",
+    )
+    val seeds = remember(count) {
+        List(count) { idx ->
+            val fx = ((idx * 37 + 13) % 100) / 100f
+            val fy = ((idx * 53 + 29) % 100) / 100f
+            val speed = 0.4f + ((idx * 17) % 10) / 10f
+            val size = 1.6f + ((idx * 7) % 4) * 0.9f
+            val isCyan = idx % 5 == 0
+            listOf(fx, fy, speed, size, if (isCyan) 1f else 0f)
+        }
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        seeds.forEach { s ->
+            val t = (phase * s[2] + s[1]) % 1f
+            val x = (s[0] + sin(t * 2f * PI.toFloat()) * 0.03f) * size.width
+            val y = (1f - t) * size.height
+            val alpha = sin(t * PI.toFloat()).coerceIn(0f, 1f) * 0.55f
+            val col = if (s[4] > 0.5f) CyanEnergy else CopperBright
+            drawCircle(
+                color = col.copy(alpha = alpha),
+                radius = s[3].dp.toPx(),
+                center = Offset(x, y),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawThreeSliceHorizontal(
+    bmp: ImageBitmap,
+    capSrcWidth: Int,
+) {
+    val dstW = size.width.roundToInt().coerceAtLeast(4)
+    val dstH = size.height.roundToInt().coerceAtLeast(4)
+    val srcW = bmp.width
+    val srcH = bmp.height
+    val capSrc = capSrcWidth.coerceAtMost(srcW / 3)
+    val midSrcW = (srcW - capSrc * 2).coerceAtLeast(1)
+
+    val capDstW = (dstH * (capSrc.toFloat() / srcH)).roundToInt().coerceAtMost(dstW / 3)
+    val midDstW = (dstW - capDstW * 2).coerceAtLeast(1)
+
+    drawImage(bmp, IntOffset(0, 0), IntSize(capSrc, srcH), IntOffset(0, 0), IntSize(capDstW, dstH))
+    drawImage(bmp, IntOffset(capSrc, 0), IntSize(midSrcW, srcH), IntOffset(capDstW, 0), IntSize(midDstW, dstH))
+    drawImage(bmp, IntOffset(srcW - capSrc, 0), IntSize(capSrc, srcH), IntOffset(capDstW + midDstW, 0), IntSize(dstW - capDstW - midDstW, dstH))
+}

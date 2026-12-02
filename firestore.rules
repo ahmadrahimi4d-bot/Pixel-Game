@@ -1,0 +1,173 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidBiome(b) {
+      return b in ['FOREST', 'RIVER', 'BADLANDS', 'DARK_CAVE', 'BANDIT_VALLEY', 'FROST_MOUNTAIN', 'ANCIENT_CAVES', 'ARENA'];
+    }
+
+    function isValidPlayerProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.level is int && data.level >= 1 && data.level <= 20 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+             data.hp is number && data.hp >= 0 && data.hp <= 500 &&
+             data.maxHp is number && data.maxHp >= 100 && data.maxHp <= 500 &&
+             data.energy is number && data.energy >= 0 && data.energy <= 1000 &&
+             data.maxEnergy is number && data.maxEnergy >= 50 && data.maxEnergy <= 1000 &&
+             data.oil is number && data.oil >= 0 && data.oil <= 100 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 10000000 &&
+             isValidBiome(data.currentBiome) &&
+             data.activeWeapon is string && data.activeWeapon.size() >= 1 && data.activeWeapon.size() <= 40 &&
+             data.beltLampActive is bool &&
+             data.prologueSeen is bool &&
+             data.riverBridgeBuilt is bool &&
+             data.repairedPortals is list && data.repairedPortals.size() <= 10 &&
+             (data.repairedPortals.size() == 0 || data.repairedPortals[0] is string) &&
+             data.unlockedLogs is list && data.unlockedLogs.size() <= 15 &&
+             (data.unlockedLogs.size() == 0 || data.unlockedLogs[0] is string) &&
+             data.arenaLastClearedMs is int && data.arenaLastClearedMs >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInventoryEntry(data, itemId) {
+      return isValidId(itemId) &&
+             data.itemId is string && data.itemId == itemId &&
+             data.quantity is int && data.quantity >= 0 && data.quantity <= 99999 &&
+             data.durability is int && data.durability >= 0 && data.durability <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBaseStructure(data, structureId) {
+      return isValidId(structureId) &&
+             data.structureId is string && data.structureId == structureId &&
+             data.stationType is string && data.stationType.size() >= 1 && data.stationType.size() <= 40 &&
+             isValidBiome(data.biome) &&
+             data.gridX is int && data.gridX >= -50 && data.gridX <= 50 &&
+             data.gridZ is int && data.gridZ >= -50 && data.gridZ <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCraftingJob(data) {
+      return data.recipeId is string && data.recipeId.size() >= 1 && data.recipeId.size() <= 50 &&
+             data.stationType is string && data.stationType.size() >= 1 && data.stationType.size() <= 40 &&
+             data.startedAtMs is int && data.startedAtMs >= 0 &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 86400000 &&
+             data.claimed is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'level', 'xp', 'hp', 'maxHp', 'energy', 'maxEnergy',
+                         'oil', 'coins', 'currentBiome', 'activeWeapon', 'beltLampActive', 'prologueSeen',
+                         'riverBridgeBuilt', 'repairedPortals', 'unlockedLogs', 'arenaLastClearedMs',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'level', 'xp', 'hp', 'maxHp', 'energy', 'maxEnergy',
+                         'oil', 'coins', 'currentBiome', 'activeWeapon', 'beltLampActive', 'prologueSeen',
+                         'riverBridgeBuilt', 'repairedPortals', 'unlockedLogs', 'arenaLastClearedMs',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPlayerProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       isValidPlayerProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'level', 'xp', 'hp', 'maxHp', 'energy', 'maxEnergy',
+                         'oil', 'coins', 'currentBiome', 'activeWeapon', 'beltLampActive', 'prologueSeen',
+                         'riverBridgeBuilt', 'repairedPortals', 'unlockedLogs', 'arenaLastClearedMs',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /inventory/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         incoming().keys().hasAll(['itemId', 'quantity', 'durability', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['itemId', 'quantity', 'durability', 'createdAt', 'updatedAt']) &&
+                         isValidInventoryEntry(incoming(), itemId);
+
+        allow update: if isOwner(userId) &&
+                         isValidInventoryEntry(incoming(), itemId) &&
+                         incoming().itemId == existing().itemId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'durability', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /structures/{structureId} {
+        allow get: if isOwner(userId) && isValidId(structureId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         incoming().keys().hasAll(['structureId', 'stationType', 'biome', 'gridX', 'gridZ', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['structureId', 'stationType', 'biome', 'gridX', 'gridZ', 'createdAt', 'updatedAt']) &&
+                         isValidBaseStructure(incoming(), structureId);
+
+        allow update: if isOwner(userId) &&
+                         isValidBaseStructure(incoming(), structureId) &&
+                         incoming().structureId == existing().structureId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['gridX', 'gridZ', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(structureId);
+      }
+
+      match /craftingJobs/{jobId} {
+        allow get: if isOwner(userId) && isValidId(jobId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(jobId) &&
+                         incoming().keys().hasAll(['recipeId', 'stationType', 'startedAtMs', 'durationMs', 'claimed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['recipeId', 'stationType', 'startedAtMs', 'durationMs', 'claimed', 'createdAt', 'updatedAt']) &&
+                         isValidCraftingJob(incoming());
+
+        allow update: if isOwner(userId) && isValidId(jobId) &&
+                         isValidCraftingJob(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(jobId);
+      }
+    }
+  }
+}

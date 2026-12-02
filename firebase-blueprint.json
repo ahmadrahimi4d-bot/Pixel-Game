@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Pixel player progression, vitals, unlocked portals, and storyline logs",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player" },
+        "displayName": { "type": "string", "description": "Player display name" },
+        "level": { "type": "integer", "description": "Current player level (1..20)" },
+        "xp": { "type": "integer", "description": "Current experience points" },
+        "hp": { "type": "number", "description": "Current health points" },
+        "maxHp": { "type": "number", "description": "Maximum health points" },
+        "energy": { "type": "number", "description": "Current energy pool" },
+        "maxEnergy": { "type": "number", "description": "Maximum energy capacity" },
+        "oil": { "type": "number", "description": "Current mechanical oil bar (0..100)" },
+        "coins": { "type": "integer", "description": "In-game coins earned from quests" },
+        "currentBiome": { "type": "string", "description": "Active biome identifier" },
+        "activeWeapon": { "type": "string", "description": "Equipped weapon ID" },
+        "beltLampActive": { "type": "boolean", "description": "Whether the belt oil lamp is switched on" },
+        "prologueSeen": { "type": "boolean", "description": "Whether the 3-slide prologue was completed" },
+        "riverBridgeBuilt": { "type": "boolean", "description": "Whether the Endless River wooden bridge is built" },
+        "repairedPortals": { "type": "array", "description": "List of repaired biome portal IDs" },
+        "unlockedLogs": { "type": "array", "description": "List of unlocked ancient data log IDs" },
+        "arenaLastClearedMs": { "type": "integer", "description": "Epoch millis of last Arena clear" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId", "displayName", "level", "xp", "hp", "maxHp", "energy", "maxEnergy",
+        "oil", "coins", "currentBiome", "activeWeapon", "beltLampActive", "prologueSeen",
+        "riverBridgeBuilt", "repairedPortals", "unlockedLogs", "arenaLastClearedMs",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "InventoryEntry": {
+      "title": "InventoryEntry",
+      "description": "Resource, tool, weapon, or ammo stack in the player's backpack",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "description": "Item identifier" },
+        "quantity": { "type": "integer", "description": "Stack count" },
+        "durability": { "type": "integer", "description": "Remaining tool durability" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["itemId", "quantity", "durability", "createdAt", "updatedAt"]
+    },
+    "BaseStructure": {
+      "title": "BaseStructure",
+      "description": "Constructed station, solar panel, or defensive trap placed on base grid",
+      "type": "object",
+      "properties": {
+        "structureId": { "type": "string", "description": "Structure document key" },
+        "stationType": { "type": "string", "description": "Station or structure type ID" },
+        "biome": { "type": "string", "description": "Biome where structure is built" },
+        "gridX": { "type": "integer", "description": "Grid X coordinate" },
+        "gridZ": { "type": "integer", "description": "Grid Z coordinate" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["structureId", "stationType", "biome", "gridX", "gridZ", "createdAt", "updatedAt"]
+    },
+    "CraftingJob": {
+      "title": "CraftingJob",
+      "description": "Timed processing job running in a station (furnace, tannery, niter bed, etc.)",
+      "type": "object",
+      "properties": {
+        "recipeId": { "type": "string", "description": "Processing recipe ID" },
+        "stationType": { "type": "string", "description": "Station processing this job" },
+        "startedAtMs": { "type": "integer", "description": "Epoch ms when started" },
+        "durationMs": { "type": "integer", "description": "Duration in ms" },
+        "claimed": { "type": "boolean", "description": "Whether finished output was collected" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["recipeId", "stationType", "startedAtMs", "durationMs", "claimed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Per-user Pixel player profile and progression state"
+    },
+    "/users/{userId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryEntry" },
+      "description": "Player inventory items and tool durability"
+    },
+    "/users/{userId}/structures/{structureId}": {
+      "schema": { "$ref": "#/entities/BaseStructure" },
+      "description": "Player-constructed base stations, solar panels, and traps"
+    },
+    "/users/{userId}/craftingJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/CraftingJob" },
+      "description": "Active and completed timed processing station jobs"
+    }
+  }
+}
