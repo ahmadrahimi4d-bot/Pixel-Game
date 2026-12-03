@@ -84,12 +84,14 @@ fun FilamentForestSceneView(
     attackTriggerSeq: Int,
     attackIsHeavy: Boolean,
     pickupTriggerSeq: Int,
+    placeTrapTriggerSeq: Int = 0,
     selectedWeaponSlot: Int,
+    toolState: ToolCombatSnapshot = ToolCombatSnapshot(),
     shielding: Boolean,
     beltLampActive: Boolean,
     ambientParticles: Boolean,
     onHudSnapshot: (WorldHudSnapshot) -> Unit,
-    onGatherReward: (Map<String, Long>, Long) -> Unit = { _, _ -> },
+    onGatherReward: (Map<String, Long>, Long, Map<String, Long>, Long, Long, Long, Double) -> Unit = { _, _, _, _, _, _, _ -> },
     onPerfStats: (ScenePerfStats) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -102,7 +104,9 @@ fun FilamentForestSceneView(
     val latestAttackSeq by rememberUpdatedState(attackTriggerSeq)
     val latestAttackHeavy by rememberUpdatedState(attackIsHeavy)
     val latestPickupSeq by rememberUpdatedState(pickupTriggerSeq)
+    val latestPlaceTrapSeq by rememberUpdatedState(placeTrapTriggerSeq)
     val latestWeaponSlot by rememberUpdatedState(selectedWeaponSlot)
+    val latestToolState by rememberUpdatedState(toolState)
     val latestShielding by rememberUpdatedState(shielding)
     val latestLamp by rememberUpdatedState(beltLampActive)
     val latestParticles by rememberUpdatedState(ambientParticles)
@@ -144,7 +148,9 @@ fun FilamentForestSceneView(
                         attackSeq = latestAttackSeq,
                         attackHeavy = latestAttackHeavy,
                         pickupSeq = latestPickupSeq,
+                        placeTrapSeq = latestPlaceTrapSeq,
                         weaponSlot = latestWeaponSlot,
+                        toolState = latestToolState,
                         shielding = latestShielding,
                         beltLamp = latestLamp,
                         particles = latestParticles,
@@ -163,7 +169,9 @@ fun FilamentForestSceneView(
                 attackSeq = latestAttackSeq,
                 attackHeavy = latestAttackHeavy,
                 pickupSeq = latestPickupSeq,
+                placeTrapSeq = latestPlaceTrapSeq,
                 weaponSlot = latestWeaponSlot,
+                toolState = latestToolState,
                 shielding = latestShielding,
                 beltLamp = latestLamp,
                 particles = latestParticles,
@@ -232,8 +240,27 @@ private class FilamentForestHost(
     private val pickupWasActive = HashMap<String, Boolean>()
     private val treeRootById = HashMap<String, Int>()
     private val treeWasActive = HashMap<String, Boolean>()
+    private val rockRootById = HashMap<String, Int>()
+    private val rockWasActive = HashMap<String, Boolean>()
+    private val bushRootById = HashMap<String, Int>()
+    private val bushWasActive = HashMap<String, Boolean>()
     private var targetRingRoot: Int = 0
     private var targetRingHidden = true
+
+    // Step 2-2 Wild animals, red charge telegraph line, carcasses & rope traps
+    private class AnimalRenderHandle(
+        val rootEntity: Int,
+        val nodes: Map<String, Int>,
+        val rest: Map<String, FloatArray>,
+        var wasDead: Boolean = false,
+    )
+    private val animalHandles = HashMap<String, AnimalRenderHandle>()
+    private val carcassRootById = HashMap<String, Int>()
+    private val carcassWasActive = HashMap<String, Boolean>()
+    private val trapRootById = HashMap<String, Int>()
+    private val trapWasActive = HashMap<String, Boolean>()
+    private var chargeLineRoot: Int = 0
+    private var chargeLineHidden = true
 
     // Reusable 4x4 matrices (zero per-frame allocations)
     private val mWork = FloatArray(16)
@@ -259,12 +286,14 @@ private class FilamentForestHost(
     private var inAttackSeq = 0
     private var inAttackHeavy = false
     private var inPickupSeq = 0
+    private var inPlaceTrapSeq = 0
     private var inWeaponSlot = 0
+    private var inToolState = ToolCombatSnapshot()
     private var inShielding = false
     private var inBeltLamp = false
     private var inParticles = true
     private var snapshotCallback: (WorldHudSnapshot) -> Unit = {}
-    private var gatherCallback: (Map<String, Long>, Long) -> Unit = { _, _ -> }
+    private var gatherCallback: (Map<String, Long>, Long, Map<String, Long>, Long, Long, Long, Double) -> Unit = { _, _, _, _, _, _, _ -> }
     private var perfCallback: (ScenePerfStats) -> Unit = {}
     private var inputPullCallback: () -> Unit = {}
 
@@ -277,6 +306,7 @@ private class FilamentForestHost(
     private var lastHudPickupId: String? = null
     private var lastFocusedTreeId: String? = null
     private var lastFocusedTreeHp: Int = -1
+    private var hadAlertsLastFrame: Boolean = false
     private var wasBeltLamp = false
     private var perfFrames = 0
     private var perfAccumSec = 0f
@@ -298,15 +328,26 @@ private class FilamentForestHost(
                 attackTriggerSeq = inAttackSeq,
                 attackIsHeavy = inAttackHeavy,
                 pickupTriggerSeq = inPickupSeq,
+                placeTrapTriggerSeq = inPlaceTrapSeq,
                 selectedWeaponSlot = inWeaponSlot,
+                shielding = inShielding,
+                toolState = inToolState,
             )
 
-            // Forward newly earned gather rewards immediately to ViewModel/Repository
+            // Forward newly earned gather/hunt rewards, tool durability & combat hits immediately
             frameRewards.clear()
             sim.drainPendingRewards(frameRewards)
             if (frameRewards.isNotEmpty()) {
                 for (r in frameRewards) {
-                    gatherCallback(r.itemDeltas, r.xpGain)
+                    gatherCallback(
+                        r.itemDeltas,
+                        r.xpGain,
+                        r.durabilityUsed,
+                        r.smallPreyDelta,
+                        r.predatorsDelta,
+                        r.carcassesSkinnedDelta,
+                        r.playerDamageTaken,
+                    )
                 }
             }
 
@@ -316,32 +357,34 @@ private class FilamentForestHost(
             framePopups.clear()
             sim.drainPendingPopups(framePopups)
 
-            val focusedTree = sim.getFocusedTree()
-            val focusChanged = focusedTree?.id != lastFocusedTreeId || (focusedTree?.hp ?: -1) != lastFocusedTreeHp
+            val focusedTarget = sim.getFocusedTargetDescriptor()
+            val activeAlerts = sim.getActiveAnimalAlerts()
+            val focusChanged = focusedTarget?.id != lastFocusedTreeId || (focusedTarget?.hp ?: -1) != lastFocusedTreeHp
+            val alertsActive = activeAlerts.isNotEmpty() || hadAlertsLastFrame
             val targetedPickupId = sim.getTargetedPickup()?.id
             val pickupTargetChanged = targetedPickupId != lastHudPickupId
-            val notifyInterval = if (focusedTree != null) 0.05f else 0.12f
+            val notifyInterval = if (focusedTarget != null || activeAlerts.isNotEmpty()) 0.045f else 0.12f
 
             hudNotifyAccum += dtSec
-            if (framePopups.isNotEmpty() || focusChanged || pickupTargetChanged || hudNotifyAccum >= notifyInterval) {
+            if (framePopups.isNotEmpty() || focusChanged || alertsActive || pickupTargetChanged || hudNotifyAccum >= notifyInterval) {
                 val moved = lastHudPixelX.isNaN() ||
                     abs(sim.pixelX - lastHudPixelX) > 0.02f ||
                     abs(sim.pixelZ - lastHudPixelZ) > 0.02f ||
                     focusChanged ||
+                    alertsActive ||
                     pickupTargetChanged ||
                     framePopups.isNotEmpty()
 
-                val focusedHud = if (focusedTree != null) {
-                    val ty = sim.terrainHeightAt(focusedTree.worldX, focusedTree.worldZ) + 2.85f
+                val focusedHud = if (focusedTarget != null) {
                     if (FilamentMatrixHelper.projectWorldToNormalizedScreen(
-                            mVp, focusedTree.worldX, ty, focusedTree.worldZ, projXY
+                            mVp, focusedTarget.worldX, focusedTarget.worldY, focusedTarget.worldZ, projXY
                         )
                     ) {
                         FocusedResourceHud(
-                            id = focusedTree.id,
-                            titleFa = focusedTree.titleFa,
-                            hp = focusedTree.hp,
-                            maxHp = focusedTree.maxHp,
+                            id = focusedTarget.id,
+                            titleFa = focusedTarget.titleFa,
+                            hp = focusedTarget.hp,
+                            maxHp = focusedTarget.maxHp,
                             normX = projXY[0].coerceIn(0.08f, 0.92f),
                             normY = projXY[1].coerceIn(0.08f, 0.85f),
                         )
@@ -367,15 +410,35 @@ private class FilamentForestHost(
                     }
                 }
 
-                val provisional = sim.buildHudSnapshot(focusedHud, projectedPopups)
+                val projectedAlerts = if (activeAlerts.isEmpty()) {
+                    emptyList()
+                } else {
+                    activeAlerts.mapNotNull { a ->
+                        if (FilamentMatrixHelper.projectWorldToNormalizedScreen(
+                                mVp, a.worldX, a.worldY, a.worldZ, projXY
+                            )
+                        ) {
+                            WorldAlertBadge(
+                                id = a.id,
+                                text = a.text,
+                                isDanger = a.isDanger,
+                                normX = projXY[0].coerceIn(0.06f, 0.94f),
+                                normY = projXY[1].coerceIn(0.08f, 0.86f),
+                            )
+                        } else null
+                    }
+                }
+
+                val provisional = sim.buildHudSnapshot(focusedHud, projectedPopups, projectedAlerts)
                 if (moved || provisional.nearbyLandmark != lastHudLandmark) {
                     hudNotifyAccum = 0f
                     lastHudPixelX = provisional.pixelX
                     lastHudPixelZ = provisional.pixelZ
                     lastHudLandmark = provisional.nearbyLandmark
                     lastHudPickupId = targetedPickupId
-                    lastFocusedTreeId = focusedTree?.id
-                    lastFocusedTreeHp = focusedTree?.hp ?: -1
+                    lastFocusedTreeId = focusedTarget?.id
+                    lastFocusedTreeHp = focusedTarget?.hp ?: -1
+                    hadAlertsLastFrame = projectedAlerts.isNotEmpty()
                     snapshotCallback(provisional)
                 } else if (hudNotifyAccum >= notifyInterval) {
                     hudNotifyAccum = 0f
@@ -421,12 +484,14 @@ private class FilamentForestHost(
         attackSeq: Int,
         attackHeavy: Boolean,
         pickupSeq: Int,
+        placeTrapSeq: Int,
         weaponSlot: Int,
+        toolState: ToolCombatSnapshot,
         shielding: Boolean,
         beltLamp: Boolean,
         particles: Boolean,
         onSnapshot: (WorldHudSnapshot) -> Unit,
-        onGather: (Map<String, Long>, Long) -> Unit,
+        onGather: (Map<String, Long>, Long, Map<String, Long>, Long, Long, Long, Double) -> Unit,
         onPerf: (ScenePerfStats) -> Unit,
     ) {
         inJoyX = joyX
@@ -435,7 +500,9 @@ private class FilamentForestHost(
         inAttackSeq = attackSeq
         inAttackHeavy = attackHeavy
         inPickupSeq = pickupSeq
+        inPlaceTrapSeq = placeTrapSeq
         inWeaponSlot = weaponSlot
+        inToolState = toolState
         inShielding = shielding
         inBeltLamp = beltLamp
         inParticles = particles
@@ -864,19 +931,25 @@ private class FilamentForestHost(
             }
         }
 
-        // 8. Lush Ferns, Grass/Flower Clumps & Moss Boulders (shadow-cast disabled for FPS)
+        // 8. Lush Ferns (decorative + 4 harvestable fiber bushes), Grass Clumps & Moss Boulders (decorative + harvestable ore/clay nodes)
         val fernCoords = listOf(
-            floatArrayOf(-6.8f, -2.9f, 1.15f), floatArrayOf(-4.1f, -3.4f, 0.95f),
-            floatArrayOf(-3.8f, -6.2f, 1.10f), floatArrayOf(-0.9f, -5.8f, 1.05f),
-            floatArrayOf(2.4f, -5.6f, 1.15f), floatArrayOf(4.2f, -3.5f, 0.95f),
+            floatArrayOf(-6.8f, -2.9f, 1.15f),
+            floatArrayOf(-3.8f, -6.2f, 1.10f),
             floatArrayOf(6.8f, -3.2f, 1.20f), floatArrayOf(7.2f, 0.5f, 1.05f),
             floatArrayOf(-7.6f, 0.6f, 1.10f), floatArrayOf(-7.2f, 3.8f, 1.00f),
             floatArrayOf(6.6f, 4.1f, 1.05f), floatArrayOf(0.2f, -7.8f, 1.15f),
         )
-        loadInstancedGlb("forest_fern.glb", fernCoords.size)?.let { (_, insts) ->
+        loadInstancedGlb("forest_fern.glb", fernCoords.size + sim.harvestBushes.size)?.let { (_, insts) ->
             fernCoords.forEachIndexed { i, f ->
                 val inst = insts[i] ?: return@forEachIndexed
                 setEntityTrs(inst.root, f[0], sim.terrainHeightAt(f[0], f[1]), f[1], ryRad = i * 0.9f, sx = f[2], sy = f[2], sz = f[2])
+                disableShadowCasting(inst.entities)
+            }
+            sim.harvestBushes.forEachIndexed { idx, bush ->
+                val inst = insts[fernCoords.size + idx] ?: return@forEachIndexed
+                bushRootById[bush.id] = inst.root
+                bushWasActive[bush.id] = true
+                setEntityTrs(inst.root, bush.worldX, sim.terrainHeightAt(bush.worldX, bush.worldZ), bush.worldZ, ryRad = bush.yaw, sx = bush.scale, sy = bush.scale, sz = bush.scale)
                 disableShadowCasting(inst.entities)
             }
         }
@@ -905,15 +978,23 @@ private class FilamentForestHost(
         }
 
         val boulderCoords = listOf(
-            floatArrayOf(-7.5f, -0.4f, 0.9f), floatArrayOf(-6.2f, 2.8f, 0.75f),
-            floatArrayOf(-4.4f, -7.4f, 1.05f), floatArrayOf(3.4f, -6.8f, 0.95f),
-            floatArrayOf(7.6f, -0.6f, 0.85f), floatArrayOf(7.4f, 3.2f, 0.8f),
+            floatArrayOf(-6.2f, 2.8f, 0.75f),
+            floatArrayOf(-4.4f, -7.4f, 1.05f),
+            floatArrayOf(7.4f, 3.2f, 0.8f),
             floatArrayOf(-8.5f, -4.4f, 1.1f),
         )
-        loadInstancedGlb("moss_boulder.glb", boulderCoords.size)?.let { (_, insts) ->
+        loadInstancedGlb("moss_boulder.glb", boulderCoords.size + sim.harvestRocks.size)?.let { (_, insts) ->
             boulderCoords.forEachIndexed { i, b ->
                 val inst = insts[i] ?: return@forEachIndexed
                 setEntityTrs(inst.root, b[0], sim.terrainHeightAt(b[0], b[1]) - 0.08f, b[1], ryRad = i * 1.1f, sx = b[2], sy = b[2], sz = b[2])
+                disableShadowCasting(inst.entities)
+            }
+            sim.harvestRocks.forEachIndexed { idx, rock ->
+                val inst = insts[boulderCoords.size + idx] ?: return@forEachIndexed
+                rockRootById[rock.id] = inst.root
+                rockWasActive[rock.id] = true
+                val yOff = if (rock.kind == HarvestNodeKind.CLAY_SPOT) -0.02f else -0.08f
+                setEntityTrs(inst.root, rock.worldX, sim.terrainHeightAt(rock.worldX, rock.worldZ) + yOff, rock.worldZ, ryRad = rock.yaw, sx = rock.scale, sy = rock.scaleY, sz = rock.scale)
                 disableShadowCasting(inst.entities)
             }
         }
@@ -934,6 +1015,53 @@ private class FilamentForestHost(
                     disableShadowCasting(it.entities)
                 }
             }
+        }
+
+        // 10. Step 2-2 Wild Animals, Carcasses, Rope Traps & Boar Red Charge Telegraph Line
+        val nodeNames = listOf("body", "head", "ear_l", "ear_r", "wing_l", "wing_r", "tail", "leg_fl", "leg_fr", "leg_bl", "leg_br")
+        sim.animals.forEach { animal ->
+            loadSingleGlb(animal.species.modelFile)?.let { asset ->
+                val nodesMap = HashMap<String, Int>()
+                val restMap = HashMap<String, FloatArray>()
+                captureNodeBindPoses(asset, nodesMap, restMap, nodeNames)
+                animalHandles[animal.id] = AnimalRenderHandle(
+                    rootEntity = asset.root,
+                    nodes = nodesMap,
+                    rest = restMap,
+                )
+                setEntityTrs(
+                    asset.root,
+                    animal.worldX,
+                    sim.terrainHeightAt(animal.worldX, animal.worldZ),
+                    animal.worldZ,
+                    ryRad = animal.yaw,
+                )
+            }
+        }
+        loadInstancedGlb("animal_carcass.glb", sim.carcasses.size)?.let { (_, insts) ->
+            sim.carcasses.forEachIndexed { idx, carcass ->
+                insts[idx]?.let { inst ->
+                    carcassRootById[carcass.id] = inst.root
+                    carcassWasActive[carcass.id] = false
+                    disableShadowCasting(inst.entities)
+                    setEntityTrs(inst.root, 0f, -10f, 0f, sx = 0f, sy = 0f, sz = 0f)
+                }
+            }
+        }
+        loadInstancedGlb("rope_trap.glb", sim.worldTraps.size)?.let { (_, insts) ->
+            sim.worldTraps.forEachIndexed { idx, trap ->
+                insts[idx]?.let { inst ->
+                    trapRootById[trap.id] = inst.root
+                    trapWasActive[trap.id] = false
+                    disableShadowCasting(inst.entities)
+                    setEntityTrs(inst.root, 0f, -10f, 0f, sx = 0f, sy = 0f, sz = 0f)
+                }
+            }
+        }
+        loadSingleGlb("charge_line.glb")?.let { line ->
+            disableShadowCasting(line.entities)
+            chargeLineRoot = line.root
+            setEntityTrs(line.root, 0f, -10f, 0f, sx = 0f, sy = 0f, sz = 0f)
         }
     }
 
@@ -1125,32 +1253,115 @@ private class FilamentForestHost(
             }
         }
 
-        // --- Step 1-3 Harvestable Timber Trees (hit wobble + chop disappear/respawn) ---
-        sim.harvestTrees.forEach { tree ->
-            val root = treeRootById[tree.id] ?: return@forEach
-            if (tree.active) {
-                val y = sim.terrainHeightAt(tree.worldX, tree.worldZ) - 0.04f
-                val shakeFactor = (tree.hitShakeSec / 0.30f).coerceIn(0f, 1f)
-                if (treeWasActive[tree.id] == false || shakeFactor > 0.001f) {
-                    treeWasActive[tree.id] = true
-                    val wobbleZ = sin(t * 54f) * 0.085f * shakeFactor
-                    val wobbleX = cos(t * 47f) * 0.055f * shakeFactor
+        // --- Step 1-3 & 2-1 Harvestable Trees, Ore Rocks, Clay Spots & Fiber Bushes ---
+        updateHarvestNodeBatch(sim.harvestTrees, treeRootById, treeWasActive, t, yBaseOffset = -0.04f)
+        updateHarvestNodeBatch(sim.harvestRocks, rockRootById, rockWasActive, t, yBaseOffset = -0.06f)
+        updateHarvestNodeBatch(sim.harvestBushes, bushRootById, bushWasActive, t, yBaseOffset = 0f)
+
+        // --- Step 2-2 Wild Animals, Red Charge Line, Carcasses & Rope Traps ---
+        var chargingBoar: WildAnimalEntity? = null
+        sim.animals.forEach { animal ->
+            val handle = animalHandles[animal.id] ?: return@forEach
+            if (animal.state == AnimalAiState.DEAD) {
+                if (!handle.wasDead) {
+                    handle.wasDead = true
+                    setEntityTrs(handle.rootEntity, 0f, -10f, 0f, sx = 0f, sy = 0f, sz = 0f)
+                }
+                return@forEach
+            }
+            handle.wasDead = false
+            val ay = sim.terrainHeightAt(animal.worldX, animal.worldZ)
+            val sp = animal.speedNorm
+            val walk = animal.walkPhase
+            val hop = when {
+                animal.species == AnimalSpecies.RABBIT && sp > 0.05f -> abs(sin(walk)) * 0.14f
+                sp > 0.05f -> abs(sin(walk)) * 0.04f * sp
+                else -> sin(t * 2.2f + animal.homeX) * 0.008f
+            }
+            val hitTilt = sin(t * 50f) * 0.12f * (animal.hitShakeSec / 0.25f).coerceIn(0f, 1f)
+            val windupLean = if (animal.state == AnimalAiState.CHARGE_WINDUP) -0.14f else if (animal.state == AnimalAiState.CHARGING) 0.22f else 0f
+            setEntityTrs(
+                handle.rootEntity,
+                animal.worldX,
+                ay + hop,
+                animal.worldZ,
+                rxRad = windupLean,
+                ryRad = animal.yaw,
+                rzRad = hitTilt,
+            )
+
+            val legSwing = sin(walk) * 0.55f * sp
+            updateNodeDelta(handle.nodes, handle.rest, "leg_fl", rx = legSwing)
+            updateNodeDelta(handle.nodes, handle.rest, "leg_fr", rx = -legSwing)
+            updateNodeDelta(handle.nodes, handle.rest, "leg_bl", rx = -legSwing * 0.85f)
+            updateNodeDelta(handle.nodes, handle.rest, "leg_br", rx = legSwing * 0.85f)
+            updateNodeDelta(handle.nodes, handle.rest, "head", rx = sin(t * 2.4f + animal.homeZ) * 0.08f)
+            if (animal.species == AnimalSpecies.PHEASANT) {
+                val flap = if (sp > 0.05f) sin(walk * 1.4f) * 0.45f else 0f
+                updateNodeDelta(handle.nodes, handle.rest, "wing_l", rz = flap)
+                updateNodeDelta(handle.nodes, handle.rest, "wing_r", rz = -flap)
+            }
+            if (animal.species == AnimalSpecies.BOAR &&
+                (animal.state == AnimalAiState.CHARGE_WINDUP || animal.state == AnimalAiState.CHARGING)
+            ) {
+                chargingBoar = animal
+            }
+        }
+
+        if (chargeLineRoot != 0) {
+            val boar = chargingBoar
+            if (boar != null) {
+                chargeLineHidden = false
+                val by = sim.terrainHeightAt(boar.worldX, boar.worldZ)
+                val pulseW = 0.85f + sin(t * 26f) * 0.12f
+                setEntityTrs(
+                    chargeLineRoot,
+                    boar.worldX,
+                    by + 0.02f,
+                    boar.worldZ,
+                    ryRad = boar.chargeYaw,
+                    sx = pulseW,
+                    sy = 1.0f,
+                    sz = boar.chargeDistance,
+                )
+            } else if (!chargeLineHidden) {
+                chargeLineHidden = true
+                setEntityTrs(chargeLineRoot, 0f, -10f, 0f, sx = 0f, sy = 0f, sz = 0f)
+            }
+        }
+
+        sim.carcasses.forEach { carcass ->
+            val root = carcassRootById[carcass.id] ?: return@forEach
+            if (carcass.active) {
+                val shake = (carcass.hitShakeSec / 0.24f).coerceIn(0f, 1f)
+                if (carcassWasActive[carcass.id] == false || shake > 0.001f) {
+                    carcassWasActive[carcass.id] = true
+                    val cy = sim.terrainHeightAt(carcass.worldX, carcass.worldZ)
                     setEntityTrs(
                         root,
-                        tree.worldX,
-                        y,
-                        tree.worldZ,
-                        rxRad = wobbleX,
-                        ryRad = tree.yaw,
-                        rzRad = wobbleZ,
-                        sx = tree.scale,
-                        sy = tree.scale,
-                        sz = tree.scale,
+                        carcass.worldX,
+                        cy,
+                        carcass.worldZ,
+                        ryRad = carcass.yaw,
+                        rzRad = sin(t * 48f) * 0.10f * shake,
                     )
                 }
-            } else if (treeWasActive[tree.id] == true) {
-                treeWasActive[tree.id] = false
-                setEntityTrs(root, tree.worldX, -10f, tree.worldZ, sx = 0f, sy = 0f, sz = 0f)
+            } else if (carcassWasActive[carcass.id] == true) {
+                carcassWasActive[carcass.id] = false
+                setEntityTrs(root, 0f, -10f, 0f, sx = 0f, sy = 0f, sz = 0f)
+            }
+        }
+
+        sim.worldTraps.forEach { trap ->
+            val root = trapRootById[trap.id] ?: return@forEach
+            if (trap.active) {
+                trapWasActive[trap.id] = true
+                val ty = sim.terrainHeightAt(trap.worldX, trap.worldZ)
+                val trapScale = if (trap.triggered) 0.78f else 1.0f
+                setEntityTrs(root, trap.worldX, ty, trap.worldZ, sx = trapScale, sy = 1.0f, sz = trapScale)
+            } else if (trapWasActive[trap.id] == true) {
+                trapWasActive[trap.id] = false
+                setEntityTrs(root, 0f, -10f, 0f, sx = 0f, sy = 0f, sz = 0f)
             }
         }
 
@@ -1231,5 +1442,42 @@ private class FilamentForestHost(
             targetY = targetY,
             targetZ = targetZ,
         )
+    }
+
+    private fun updateHarvestNodeBatch(
+        nodes: List<HarvestTreeNode>,
+        rootById: Map<String, Int>,
+        wasActiveMap: MutableMap<String, Boolean>,
+        t: Float,
+        yBaseOffset: Float,
+    ) {
+        nodes.forEach { node ->
+            val root = rootById[node.id] ?: return@forEach
+            if (node.active) {
+                val extraOff = if (node.kind == HarvestNodeKind.CLAY_SPOT) -0.02f else yBaseOffset
+                val y = sim.terrainHeightAt(node.worldX, node.worldZ) + extraOff
+                val shakeFactor = (node.hitShakeSec / 0.30f).coerceIn(0f, 1f)
+                if (wasActiveMap[node.id] == false || shakeFactor > 0.001f) {
+                    wasActiveMap[node.id] = true
+                    val wobbleZ = sin(t * 54f) * 0.085f * shakeFactor
+                    val wobbleX = cos(t * 47f) * 0.055f * shakeFactor
+                    setEntityTrs(
+                        root,
+                        node.worldX,
+                        y,
+                        node.worldZ,
+                        rxRad = wobbleX,
+                        ryRad = node.yaw,
+                        rzRad = wobbleZ,
+                        sx = node.scale,
+                        sy = node.scaleY,
+                        sz = node.scale,
+                    )
+                }
+            } else if (wasActiveMap[node.id] == true) {
+                wasActiveMap[node.id] = false
+                setEntityTrs(root, node.worldX, -10f, node.worldZ, sx = 0f, sy = 0f, sz = 0f)
+            }
+        }
     }
 }

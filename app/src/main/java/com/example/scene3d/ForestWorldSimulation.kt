@@ -1,5 +1,6 @@
 package com.example.scene3d
 
+import com.example.game.GameItemCatalog
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -7,6 +8,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 enum class ForestLandmarkId(
     val titleFa: String,
@@ -26,7 +28,7 @@ enum class ForestLandmarkId(
     ),
     RUINED_WORKSHOP(
         titleFa = "کارگاه ویران",
-        hintFa = "میز کار باستانی — در گام‌های بعد تعمیر می‌شود",
+        hintFa = "میز کار باستانی — تعمیر و ساخت ابزار",
         worldX = -2.4f,
         worldZ = -4.8f,
         collisionRadius = 1.30f,
@@ -54,9 +56,26 @@ enum class PickupKind(
     val itemId: String,
     val labelFa: String,
     val xpReward: Long,
+    val extraDeltas: Map<String, Long> = emptyMap(),
 ) {
     FLINT(itemId = "flint", labelFa = "چخماق", xpReward = 8L),
-    BRANCH(itemId = "branch", labelFa = "شاخه", xpReward = 6L),
+    BRANCH(
+        itemId = "branch",
+        labelFa = "شاخه",
+        xpReward = 8L,
+        extraDeltas = mapOf("fiber" to 1L),
+    ),
+}
+
+enum class HarvestNodeKind(
+    val requiredToolId: String?,
+    val requiredToolLabelFa: String,
+) {
+    SOFT_TREE(requiredToolId = null, requiredToolLabelFa = "تبر سنگی"),
+    HARD_TREE(requiredToolId = "stone_axe", requiredToolLabelFa = "تبر سنگی"),
+    ORE_ROCK(requiredToolId = "stone_pickaxe", requiredToolLabelFa = "کلنگ سنگی"),
+    FIBER_BUSH(requiredToolId = null, requiredToolLabelFa = "داس سنگی"),
+    CLAY_SPOT(requiredToolId = "stone_shovel", requiredToolLabelFa = "بیل سنگی"),
 }
 
 enum class FloatingPopupKind {
@@ -64,7 +83,18 @@ enum class FloatingPopupKind {
     HEAVY_DAMAGE,
     RESOURCE,
     XP,
+    ALERT,
 }
+
+data class FocusedTargetDescriptor(
+    val id: String,
+    val titleFa: String,
+    val hp: Int,
+    val maxHp: Int,
+    val worldX: Float,
+    val worldY: Float,
+    val worldZ: Float,
+)
 
 data class WorldPickupNode(
     val id: String,
@@ -79,16 +109,42 @@ data class WorldPickupNode(
 data class HarvestTreeNode(
     val id: String,
     val titleFa: String,
+    val kind: HarvestNodeKind,
     val worldX: Float,
     val worldZ: Float,
     val yaw: Float,
     val scale: Float = 1f,
-    val maxHp: Int = 80,
-    var hp: Int = 80,
+    val scaleY: Float = scale,
+    val collisionRadius: Float = 0.56f,
+    val popupHeight: Float = 1.55f,
+    val barHeight: Float = 2.85f,
+    val maxHp: Int = 60,
+    var hp: Int = maxHp,
     var active: Boolean = true,
     var hitShakeSec: Float = 0f,
     var respawnSec: Float = 0f,
 )
+
+data class ToolCombatSnapshot(
+    val equippedWeaponId: String = "wooden_club",
+    val equippedToolId: String = "",
+    val axeDurability: Long = -1L,
+    val pickaxeDurability: Long = -1L,
+    val shovelDurability: Long = -1L,
+    val sickleDurability: Long = -1L,
+    val clubDurability: Long = 60L,
+    val spearDurability: Long = -1L,
+) {
+    fun durabilityOf(itemId: String): Long = when (itemId) {
+        "stone_axe" -> axeDurability
+        "stone_pickaxe" -> pickaxeDurability
+        "stone_shovel" -> shovelDurability
+        "stone_sickle" -> sickleDurability
+        "wooden_club" -> clubDurability
+        "stone_spear" -> spearDurability
+        else -> -1L
+    }
+}
 
 data class PendingWorldPopup(
     val id: Long,
@@ -105,6 +161,23 @@ data class WorldFloatingPopup(
     val kind: FloatingPopupKind,
     val normX: Float,
     val normY: Float,
+)
+
+data class WorldAlertBadge(
+    val id: String,
+    val text: String,
+    val isDanger: Boolean,
+    val normX: Float,
+    val normY: Float,
+)
+
+data class ActiveAnimalAlertDescriptor(
+    val id: String,
+    val text: String,
+    val isDanger: Boolean,
+    val worldX: Float,
+    val worldY: Float,
+    val worldZ: Float,
 )
 
 data class FocusedResourceHud(
@@ -126,11 +199,16 @@ data class NearbyPickupTarget(
 data class PendingGatherReward(
     val itemDeltas: Map<String, Long>,
     val xpGain: Long,
+    val durabilityUsed: Map<String, Long> = emptyMap(),
+    val smallPreyDelta: Long = 0L,
+    val predatorsDelta: Long = 0L,
+    val carcassesSkinnedDelta: Long = 0L,
+    val playerDamageTaken: Double = 0.0,
 )
 
 data class RadarBlip(
-    val normX: Float, // -1..1 relative to Pixel
-    val normZ: Float, // -1..1 relative to Pixel
+    val normX: Float,
+    val normZ: Float,
     val kind: ForestLandmarkId,
 )
 
@@ -143,13 +221,14 @@ data class WorldHudSnapshot(
     val radarBlips: List<RadarBlip> = emptyList(),
     val focusedResource: FocusedResourceHud? = null,
     val newPopups: List<WorldFloatingPopup> = emptyList(),
+    val alertBadges: List<WorldAlertBadge> = emptyList(),
 )
 
 /**
- * Deterministic 60fps world simulation for Step 1-3 ("حس کنترل، کمبوی مبارزه، برداشت واقعی"):
- * - Smooth 8-directional locomotion, Dash burst & micro-lunge
- * - 3-hit melee combo + heavy strike with distinct Fist/Club damage & camera impact trauma
- * - Real ground gathering (flint & fallen branches) and multi-hit harvestable trees with HP bars
+ * Deterministic 60fps world simulation for Phase 1 & Phase 2 Step 2-1:
+ * - 8-directional locomotion, Dash, manual pickup targeting, 3-hit melee combo + heavy strike
+ * - Resource gating (Hardwood Oaks need Stone Axe, Ore Rocks need Pickaxe, Clay needs Shovel)
+ * - Auto-tool selection near matching nodes, durability loss (-1/hit), and -40% speed penalty below 25%
  */
 class ForestWorldSimulation {
     var pixelX: Float = -1.8f
@@ -198,10 +277,31 @@ class ForestWorldSimulation {
     private var lastHandledAttackSeq: Int = 0
     private var lastHandledDashSeq: Int = 0
     private var lastHandledPickupSeq: Int = 0
+    private var lastHandledTrapSeq: Int = 0
     private var nextPopupId: Long = 1L
 
     private val clearingLimitRadius = 10.2f
     private val pickupReachRadius = 1.55f
+
+    // Step 2-2 Wildlife, Carcasses & Rope Traps
+    val animals: List<WildAnimalEntity> = listOf(
+        WildAnimalEntity("rabbit_0", AnimalSpecies.RABBIT, -0.7f, 3.6f, yaw = 0.6f),
+        WildAnimalEntity("rabbit_1", AnimalSpecies.RABBIT, 4.3f, 1.3f, yaw = -1.1f),
+        WildAnimalEntity("pheasant_0", AnimalSpecies.PHEASANT, -4.4f, -1.9f, yaw = 0.9f),
+        WildAnimalEntity("pheasant_1", AnimalSpecies.PHEASANT, 2.7f, -3.3f, yaw = -0.7f),
+        WildAnimalEntity("boar_0", AnimalSpecies.BOAR, 6.2f, 2.2f, yaw = -1.9f),
+        WildAnimalEntity("boar_1", AnimalSpecies.BOAR, -6.2f, 2.4f, yaw = 1.4f),
+        WildAnimalEntity("deer_0", AnimalSpecies.DEER, 1.6f, 6.3f, yaw = 2.6f),
+        WildAnimalEntity("coyote_0", AnimalSpecies.COYOTE, -6.7f, -5.8f, yaw = 0.8f),
+    )
+
+    val carcasses: List<AnimalCarcassNode> = animals.map { animal ->
+        AnimalCarcassNode(id = "carcass_${animal.id}", species = animal.species)
+    }
+
+    val worldTraps: List<WorldTrapNode> = List(8) { idx ->
+        WorldTrapNode(id = "trap_$idx")
+    }
 
     // Starting flints & fallen branches placed along readable clearing paths
     val pickups: List<WorldPickupNode> = listOf(
@@ -220,18 +320,39 @@ class ForestWorldSimulation {
         WorldPickupNode("branch_5", PickupKind.BRANCH, -6.5f, -3.8f, 2.0f),
     )
 
-    // Harvestable timber trees around clearing edges (distinct from outer perimeter ancient pines)
+    // Harvestable timber trees: 3 young pines (softwood) + 2 oak hardwoods (gated behind Stone Axe)
     val harvestTrees: List<HarvestTreeNode> = listOf(
-        HarvestTreeNode("tree_0", "درخت کاج جوان", -4.4f, 3.5f, 0.35f, scale = 0.96f),
-        HarvestTreeNode("tree_1", "درخت کاج جوان", 4.4f, 3.4f, 1.55f, scale = 1.02f),
-        HarvestTreeNode("tree_2", "درخت بلوط جنگلی", -6.9f, -4.4f, 2.40f, scale = 1.05f),
-        HarvestTreeNode("tree_3", "درخت بلوط جنگلی", 6.8f, -4.5f, 0.85f, scale = 1.00f),
-        HarvestTreeNode("tree_4", "درخت جنگلی", 0.3f, 5.4f, 2.05f, scale = 0.94f),
+        HarvestTreeNode("tree_0", "درخت کاج جوان", HarvestNodeKind.SOFT_TREE, -4.4f, 3.5f, 0.35f, scale = 0.96f, maxHp = 60),
+        HarvestTreeNode("tree_1", "درخت کاج جوان", HarvestNodeKind.SOFT_TREE, 4.4f, 3.4f, 1.55f, scale = 1.02f, maxHp = 60),
+        HarvestTreeNode("tree_2", "درخت بلوط سخت", HarvestNodeKind.HARD_TREE, -6.9f, -4.4f, 2.40f, scale = 1.08f, maxHp = 100),
+        HarvestTreeNode("tree_3", "درخت بلوط سخت", HarvestNodeKind.HARD_TREE, 6.8f, -4.5f, 0.85f, scale = 1.04f, maxHp = 100),
+        HarvestTreeNode("tree_4", "درخت کاج جنگلی", HarvestNodeKind.SOFT_TREE, 0.3f, 5.4f, 2.05f, scale = 0.94f, maxHp = 60),
     )
 
-    private var focusedTreeId: String? = null
+    // Step 2-1 Ore Boulders (require Stone Pickaxe) + Clay Spots (require Stone Shovel)
+    val harvestRocks: List<HarvestTreeNode> = listOf(
+        HarvestTreeNode("rock_0", "تخته‌سنگ معدن", HarvestNodeKind.ORE_ROCK, -7.5f, -0.4f, 0.2f, scale = 0.92f, scaleY = 0.92f, collisionRadius = 0.62f, popupHeight = 0.95f, barHeight = 1.45f, maxHp = 65),
+        HarvestTreeNode("rock_1", "تخته‌سنگ معدن", HarvestNodeKind.ORE_ROCK, 7.6f, -0.6f, 1.4f, scale = 0.88f, scaleY = 0.88f, collisionRadius = 0.58f, popupHeight = 0.95f, barHeight = 1.45f, maxHp = 65),
+        HarvestTreeNode("rock_2", "تخته‌سنگ معدن", HarvestNodeKind.ORE_ROCK, 3.4f, -6.8f, 2.7f, scale = 0.95f, scaleY = 0.95f, collisionRadius = 0.64f, popupHeight = 0.95f, barHeight = 1.45f, maxHp = 65),
+        HarvestTreeNode("clay_0", "بستر خاک رس", HarvestNodeKind.CLAY_SPOT, -3.5f, 1.9f, 0.6f, scale = 0.72f, scaleY = 0.24f, collisionRadius = 0.0f, popupHeight = 0.65f, barHeight = 1.05f, maxHp = 45),
+        HarvestTreeNode("clay_1", "بستر خاک رس", HarvestNodeKind.CLAY_SPOT, 3.8f, 1.6f, 2.1f, scale = 0.72f, scaleY = 0.24f, collisionRadius = 0.0f, popupHeight = 0.65f, barHeight = 1.05f, maxHp = 45),
+    )
+
+    // Step 2-1 Fiber Fern Bushes (fast cut with Stone Sickle, slow with bare hands)
+    val harvestBushes: List<HarvestTreeNode> = listOf(
+        HarvestTreeNode("bush_0", "بوته الیاف", HarvestNodeKind.FIBER_BUSH, -4.1f, -3.4f, 0.5f, scale = 1.05f, collisionRadius = 0f, popupHeight = 0.75f, barHeight = 1.25f, maxHp = 30),
+        HarvestTreeNode("bush_1", "بوته الیاف", HarvestNodeKind.FIBER_BUSH, 4.2f, -3.5f, 1.3f, scale = 1.05f, collisionRadius = 0f, popupHeight = 0.75f, barHeight = 1.25f, maxHp = 30),
+        HarvestTreeNode("bush_2", "بوته الیاف", HarvestNodeKind.FIBER_BUSH, -0.9f, -5.8f, 2.1f, scale = 1.10f, collisionRadius = 0f, popupHeight = 0.75f, barHeight = 1.25f, maxHp = 30),
+        HarvestTreeNode("bush_3", "بوته الیاف", HarvestNodeKind.FIBER_BUSH, 2.4f, -5.6f, 0.8f, scale = 1.10f, collisionRadius = 0f, popupHeight = 0.75f, barHeight = 1.25f, maxHp = 30),
+    )
+
+    private var focusedNodeId: String? = null
+    private var focusedAnimalId: String? = null
+    private var focusedCarcassId: String? = null
     private var focusTimerSec: Float = 0f
     private var targetedPickupId: String? = null
+    var playerShielding: Boolean = false
+        private set
 
     private val pendingPopups = ArrayList<PendingWorldPopup>(8)
     private val pendingRewards = ArrayList<PendingGatherReward>(4)
@@ -244,18 +365,26 @@ class ForestWorldSimulation {
         attackTriggerSeq: Int,
         attackIsHeavy: Boolean,
         pickupTriggerSeq: Int,
+        placeTrapTriggerSeq: Int = 0,
         selectedWeaponSlot: Int,
+        shielding: Boolean = false,
+        toolState: ToolCombatSnapshot = ToolCombatSnapshot(),
     ) {
         val dt = dtSec.coerceIn(0.001f, 0.05f)
         elapsedSec += dt
         activeWeaponSlot = selectedWeaponSlot
+        playerShielding = shielding
 
         if (cameraShakeTrauma > 0f) {
             cameraShakeTrauma = (cameraShakeTrauma - dt * 2.6f).coerceAtLeast(0f)
         }
         if (focusTimerSec > 0f) {
             focusTimerSec = (focusTimerSec - dt).coerceAtLeast(0f)
-            if (focusTimerSec <= 0f) focusedTreeId = null
+            if (focusTimerSec <= 0f) {
+                focusedNodeId = null
+                focusedAnimalId = null
+                focusedCarcassId = null
+            }
         }
 
         if (dashTriggerSeq != lastHandledDashSeq) {
@@ -287,7 +416,7 @@ class ForestWorldSimulation {
         // Trigger attack & evaluate melee strike
         if (attackTriggerSeq != lastHandledAttackSeq) {
             lastHandledAttackSeq = attackTriggerSeq
-            performAttack(isHeavy = attackIsHeavy, weaponSlot = selectedWeaponSlot)
+            performAttack(isHeavy = attackIsHeavy, weaponSlot = selectedWeaponSlot, tools = toolState)
         }
 
         val isDashing = dashTimerSec > 0f
@@ -308,26 +437,20 @@ class ForestWorldSimulation {
             pixelWalkPhase += dt * (7.5f + pixelSpeedNorm * 5.2f)
         }
 
-        // Resolve soft circle colliders against landmarks, living trees & perimeter
+        // Deploy Rope Trap onto ground in front of Pixel when requested
+        if (placeTrapTriggerSeq != lastHandledTrapSeq) {
+            lastHandledTrapSeq = placeTrapTriggerSeq
+            deployTrapInFrontOfPixel()
+        }
+
+        // Resolve soft circle colliders against landmarks, living nodes, living animals & perimeter
         for (lm in ForestLandmarkId.entries) {
             pushCircleOut(lm.worldX, lm.worldZ, lm.collisionRadius + 0.32f)
         }
-        for (tree in harvestTrees) {
-            if (tree.active) {
-                pushCircleOut(tree.worldX, tree.worldZ, 0.56f)
-            }
-            if (tree.hitShakeSec > 0f) {
-                tree.hitShakeSec = (tree.hitShakeSec - dt).coerceAtLeast(0f)
-            }
-            if (!tree.active && tree.respawnSec > 0f) {
-                tree.respawnSec -= dt
-                if (tree.respawnSec <= 0f) {
-                    tree.respawnSec = 0f
-                    tree.hp = tree.maxHp
-                    tree.active = true
-                }
-            }
-        }
+        updateHarvestList(harvestTrees, dt)
+        updateHarvestList(harvestRocks, dt)
+        updateHarvestList(harvestBushes, dt)
+        updateTrapsAndWildlife(dt)
 
         val rFromCenter = hypot(pixelX, pixelZ)
         if (rFromCenter > clearingLimitRadius) {
@@ -381,19 +504,35 @@ class ForestWorldSimulation {
                         worldZ = bestPickup.worldZ,
                     )
                 )
+                if (bestPickup.kind == PickupKind.BRANCH) {
+                    pendingPopups.add(
+                        PendingWorldPopup(
+                            id = nextPopupId++,
+                            text = "+۱ الیاف",
+                            kind = FloatingPopupKind.RESOURCE,
+                            worldX = bestPickup.worldX - 0.22f,
+                            worldY = groundY + 0.85f,
+                            worldZ = bestPickup.worldZ,
+                        )
+                    )
+                }
                 pendingPopups.add(
                     PendingWorldPopup(
                         id = nextPopupId++,
                         text = "+${bestPickup.kind.xpReward} XP",
                         kind = FloatingPopupKind.XP,
                         worldX = bestPickup.worldX + 0.25f,
-                        worldY = groundY + 0.98f,
+                        worldY = groundY + 1.05f,
                         worldZ = bestPickup.worldZ,
                     )
                 )
+                val allDeltas = LinkedHashMap<String, Long>().apply {
+                    put(bestPickup.kind.itemId, 1L)
+                    bestPickup.kind.extraDeltas.forEach { (k, v) -> put(k, (get(k) ?: 0L) + v) }
+                }
                 pendingRewards.add(
                     PendingGatherReward(
-                        itemDeltas = mapOf(bestPickup.kind.itemId to 1L),
+                        itemDeltas = allDeltas,
                         xpGain = bestPickup.kind.xpReward,
                     )
                 )
@@ -444,7 +583,26 @@ class ForestWorldSimulation {
         hohoYaw = lerpAngle(hohoYaw, targetHohoYaw, (dt * 4.2f).coerceAtMost(1f))
     }
 
-    private fun performAttack(isHeavy: Boolean, weaponSlot: Int) {
+    private fun updateHarvestList(nodes: List<HarvestTreeNode>, dt: Float) {
+        for (node in nodes) {
+            if (node.active && node.collisionRadius > 0.01f) {
+                pushCircleOut(node.worldX, node.worldZ, node.collisionRadius)
+            }
+            if (node.hitShakeSec > 0f) {
+                node.hitShakeSec = (node.hitShakeSec - dt).coerceAtLeast(0f)
+            }
+            if (!node.active && node.respawnSec > 0f) {
+                node.respawnSec -= dt
+                if (node.respawnSec <= 0f) {
+                    node.respawnSec = 0f
+                    node.hp = node.maxHp
+                    node.active = true
+                }
+            }
+        }
+    }
+
+    private fun performAttack(isHeavy: Boolean, weaponSlot: Int, tools: ToolCombatSnapshot) {
         if (isHeavy) {
             activeAttackHeavy = true
             activeComboStep = 3
@@ -464,105 +622,278 @@ class ForestWorldSimulation {
             }
             comboResetTimerSec = 0.85f
         }
-        attackTimerSec = attackDurationSec
 
         // Snappy forward micro-lunge on strike
         val lunge = if (isHeavy) 0.26f else 0.14f
         pixelX += sin(pixelYaw) * lunge
         pixelZ += cos(pixelYaw) * lunge
 
-        val reach = if (weaponSlot == 1) 2.25f else 1.85f
+        val reach = when {
+            weaponSlot == 1 && tools.equippedWeaponId == "stone_spear" && tools.spearDurability > 0L -> 2.45f
+            weaponSlot == 1 -> 2.25f
+            weaponSlot == 2 && tools.equippedToolId.isNotBlank() -> 2.15f
+            else -> 1.95f
+        }
         val fwdX = sin(pixelYaw)
         val fwdZ = cos(pixelYaw)
 
-        // Find best active harvest tree inside melee arc
-        var bestTree: HarvestTreeNode? = null
-        var bestScore = Float.MAX_VALUE
-        for (tree in harvestTrees) {
-            if (!tree.active) continue
-            val dx = tree.worldX - pixelX
-            val dz = tree.worldZ - pixelZ
+        // Priority 1: Living wild animals within melee arc
+        var bestAnimal: WildAnimalEntity? = null
+        var bestAnimalDist = Float.MAX_VALUE
+        val animalReach = reach + 0.25f
+        for (animal in animals) {
+            if (animal.state == AnimalAiState.DEAD) continue
+            val dx = animal.worldX - pixelX
+            val dz = animal.worldZ - pixelZ
             val dist = hypot(dx, dz)
-            if (dist > reach) continue
+            if (dist > animalReach) continue
             val dot = if (dist > 0.001f) (dx * fwdX + dz * fwdZ) / dist else 1f
-            if (dist < 1.30f || dot >= -0.05f) {
-                if (dist < bestScore) {
-                    bestScore = dist
-                    bestTree = tree
+            if (dist < 1.35f || dot >= -0.15f) {
+                if (dist < bestAnimalDist) {
+                    bestAnimalDist = dist
+                    bestAnimal = animal
                 }
             }
         }
+        if (bestAnimal != null) {
+            strikeWildAnimal(bestAnimal, isHeavy, weaponSlot, tools)
+            return
+        }
 
-        if (bestTree != null) {
-            // Auto-orient gently toward struck tree
-            val targetYaw = atan2(bestTree.worldX - pixelX, bestTree.worldZ - pixelZ)
-            pixelYaw = lerpAngle(pixelYaw, targetYaw, 0.65f)
-
-            val baseDmg = if (weaponSlot == 1) 22f else 12f
-            val mult = when {
-                isHeavy -> 1.95f
-                activeComboStep == 1 -> 1.0f
-                activeComboStep == 2 -> 1.20f
-                else -> 1.55f
+        // Priority 2: Harvestable animal carcasses (skinned with Stone Sickle)
+        var bestCarcass: AnimalCarcassNode? = null
+        var bestCarcassDist = Float.MAX_VALUE
+        for (carcass in carcasses) {
+            if (!carcass.active) continue
+            val dx = carcass.worldX - pixelX
+            val dz = carcass.worldZ - pixelZ
+            val dist = hypot(dx, dz)
+            if (dist <= reach + 0.15f && dist < bestCarcassDist) {
+                bestCarcassDist = dist
+                bestCarcass = carcass
             }
-            val dmg = (baseDmg * mult).roundToInt().coerceAtLeast(1)
-            bestTree.hp = (bestTree.hp - dmg).coerceAtLeast(0)
-            bestTree.hitShakeSec = if (isHeavy || activeComboStep == 3) 0.30f else 0.20f
+        }
+        if (bestCarcass != null) {
+            harvestCarcass(bestCarcass, isHeavy, tools)
+            return
+        }
 
-            focusedTreeId = bestTree.id
-            focusTimerSec = 3.6f
+        // Priority 3: Harvestable nodes (trees, ore rocks, clay, fiber bushes)
+        var bestNode: HarvestTreeNode? = null
+        var bestScore = Float.MAX_VALUE
+        fun scanList(list: List<HarvestTreeNode>) {
+            for (node in list) {
+                if (!node.active) continue
+                val dx = node.worldX - pixelX
+                val dz = node.worldZ - pixelZ
+                val dist = hypot(dx, dz)
+                if (dist > reach) continue
+                val dot = if (dist > 0.001f) (dx * fwdX + dz * fwdZ) / dist else 1f
+                if (dist < 1.35f || dot >= -0.05f) {
+                    if (dist < bestScore) {
+                        bestScore = dist
+                        bestNode = node
+                    }
+                }
+            }
+        }
+        scanList(harvestTrees)
+        scanList(harvestRocks)
+        scanList(harvestBushes)
 
-            // Subtle tactile camera impact trauma
-            cameraShakeTrauma = maxOf(
-                cameraShakeTrauma,
-                if (isHeavy || activeComboStep == 3) 0.56f else 0.32f,
+        val target = bestNode
+        if (target == null) {
+            attackTimerSec = attackDurationSec
+            return
+        }
+
+        // Auto-orient gently toward struck node
+        val targetYaw = atan2(target.worldX - pixelX, target.worldZ - pixelZ)
+        pixelYaw = lerpAngle(pixelYaw, targetYaw, 0.65f)
+
+        val comboMult = when {
+            isHeavy -> 1.95f
+            activeComboStep == 1 -> 1.0f
+            activeComboStep == 2 -> 1.20f
+            else -> 1.55f
+        }
+
+        // Auto-select matching gathering tool near resource (per spec) OR fall back to equipped weapon/fist
+        val matchingToolId = when (target.kind) {
+            HarvestNodeKind.SOFT_TREE, HarvestNodeKind.HARD_TREE -> "stone_axe"
+            HarvestNodeKind.ORE_ROCK -> "stone_pickaxe"
+            HarvestNodeKind.CLAY_SPOT -> "stone_shovel"
+            HarvestNodeKind.FIBER_BUSH -> "stone_sickle"
+        }
+        val matchingDur = tools.durabilityOf(matchingToolId)
+        val hasWorkingMatchingTool = matchingDur > 0L
+
+        val usedWeaponId: String? = when {
+            hasWorkingMatchingTool -> matchingToolId
+            weaponSlot == 1 && tools.equippedWeaponId.isNotBlank() && tools.durabilityOf(tools.equippedWeaponId) > 0L -> tools.equippedWeaponId
+            else -> null
+        }
+        val usedDur = usedWeaponId?.let { tools.durabilityOf(it) } ?: -1L
+        val isDull = usedWeaponId != null && usedDur in 1L..GameItemCatalog.DULL_DURABILITY_THRESHOLD
+
+        if (isDull) {
+            attackDurationSec *= 1.40f
+        }
+        attackTimerSec = attackDurationSec
+
+        val ty = terrainHeightAt(target.worldX, target.worldZ)
+        val gatedByTool = target.kind.requiredToolId != null && !hasWorkingMatchingTool
+
+        val dmg: Int = if (gatedByTool) {
+            val brokenMsg = if (matchingDur == 0L) {
+                "${target.kind.requiredToolLabelFa} شکسته!"
+            } else {
+                "نیاز به ${target.kind.requiredToolLabelFa}!"
+            }
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = brokenMsg,
+                    kind = FloatingPopupKind.HEAVY_DAMAGE,
+                    worldX = target.worldX,
+                    worldY = ty + target.popupHeight + 0.42f,
+                    worldZ = target.worldZ,
+                )
             )
+            0
+        } else {
+            val basePower = when {
+                hasWorkingMatchingTool && target.kind == HarvestNodeKind.FIBER_BUSH -> 32f
+                hasWorkingMatchingTool -> 28f
+                target.kind == HarvestNodeKind.FIBER_BUSH -> 10f
+                usedWeaponId == "stone_spear" -> 18f
+                usedWeaponId == "wooden_club" -> 15f
+                else -> 11f
+            }
+            val dullFactor = if (isDull) 0.60f else 1.0f
+            (basePower * comboMult * dullFactor).roundToInt().coerceAtLeast(1)
+        }
 
-            val ty = terrainHeightAt(bestTree.worldX, bestTree.worldZ)
+        if (dmg > 0) {
+            target.hp = (target.hp - dmg).coerceAtLeast(0)
+        }
+        target.hitShakeSec = if (gatedByTool) 0.10f else if (isHeavy || activeComboStep == 3) 0.30f else 0.20f
+
+        focusedNodeId = target.id
+        focusedAnimalId = null
+        focusedCarcassId = null
+        focusTimerSec = 3.6f
+
+        cameraShakeTrauma = maxOf(
+            cameraShakeTrauma,
+            if (gatedByTool) 0.12f else if (isHeavy || activeComboStep == 3) 0.56f else 0.32f,
+        )
+
+        if (dmg > 0) {
             pendingPopups.add(
                 PendingWorldPopup(
                     id = nextPopupId++,
                     text = if (isHeavy || activeComboStep == 3) "-$dmg!" else "-$dmg",
                     kind = if (isHeavy || activeComboStep == 3) FloatingPopupKind.HEAVY_DAMAGE else FloatingPopupKind.DAMAGE,
-                    worldX = bestTree.worldX,
-                    worldY = ty + 1.45f,
-                    worldZ = bestTree.worldZ,
+                    worldX = target.worldX,
+                    worldY = ty + target.popupHeight,
+                    worldZ = target.worldZ,
                 )
             )
+        }
 
-            if (bestTree.hp <= 0) {
-                bestTree.active = false
-                bestTree.respawnSec = 32f
-                focusedTreeId = null
-                focusTimerSec = 0f
+        if (isDull && !gatedByTool) {
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = "ابزار کند شد (-۴۰٪)",
+                    kind = FloatingPopupKind.HEAVY_DAMAGE,
+                    worldX = target.worldX - 0.30f,
+                    worldY = ty + target.popupHeight + 0.36f,
+                    worldZ = target.worldZ,
+                )
+            )
+        }
 
-                pendingPopups.add(
-                    PendingWorldPopup(
-                        id = nextPopupId++,
-                        text = "+۳ چوب",
-                        kind = FloatingPopupKind.RESOURCE,
-                        worldX = bestTree.worldX,
-                        worldY = ty + 1.95f,
-                        worldZ = bestTree.worldZ,
-                    )
+        val durMap = if (!gatedByTool && usedWeaponId != null) {
+            mapOf(usedWeaponId to 1L)
+        } else {
+            emptyMap()
+        }
+
+        if (target.hp <= 0) {
+            target.active = false
+            target.respawnSec = when (target.kind) {
+                HarvestNodeKind.FIBER_BUSH -> 22f
+                HarvestNodeKind.CLAY_SPOT -> 28f
+                else -> 32f
+            }
+            focusedNodeId = null
+            focusTimerSec = 0f
+
+            val (drops, rewardLabel, xpGain) = when (target.kind) {
+                HarvestNodeKind.SOFT_TREE -> Triple(
+                    mapOf("wood" to 3L, "bark" to 1L),
+                    "+۳ چوب • +۱ پوست",
+                    20L,
                 )
-                pendingPopups.add(
-                    PendingWorldPopup(
-                        id = nextPopupId++,
-                        text = "+۲۰ XP",
-                        kind = FloatingPopupKind.XP,
-                        worldX = bestTree.worldX + 0.35f,
-                        worldY = ty + 2.35f,
-                        worldZ = bestTree.worldZ,
-                    )
+                HarvestNodeKind.HARD_TREE -> Triple(
+                    mapOf("wood" to 4L, "bark" to 2L),
+                    "+۴ چوب • +۲ پوست",
+                    30L,
                 )
-                pendingRewards.add(
-                    PendingGatherReward(
-                        itemDeltas = mapOf("wood" to 3L),
-                        xpGain = 20L,
-                    )
+                HarvestNodeKind.ORE_ROCK -> Triple(
+                    mapOf("stone" to 3L, "flint" to 1L),
+                    "+۳ سنگ • +۱ چخماق",
+                    22L,
+                )
+                HarvestNodeKind.FIBER_BUSH -> Triple(
+                    mapOf("fiber" to if (hasWorkingMatchingTool) 3L else 1L),
+                    if (hasWorkingMatchingTool) "+۳ الیاف" else "+۱ الیاف",
+                    12L,
+                )
+                HarvestNodeKind.CLAY_SPOT -> Triple(
+                    mapOf("clay" to 3L, "flint" to 1L),
+                    "+۳ خاک رس • +۱ چخماق",
+                    20L,
                 )
             }
+
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = rewardLabel,
+                    kind = FloatingPopupKind.RESOURCE,
+                    worldX = target.worldX,
+                    worldY = ty + target.popupHeight + 0.45f,
+                    worldZ = target.worldZ,
+                )
+            )
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = "+$xpGain XP",
+                    kind = FloatingPopupKind.XP,
+                    worldX = target.worldX + 0.35f,
+                    worldY = ty + target.popupHeight + 0.85f,
+                    worldZ = target.worldZ,
+                )
+            )
+            pendingRewards.add(
+                PendingGatherReward(
+                    itemDeltas = drops,
+                    xpGain = xpGain,
+                    durabilityUsed = durMap,
+                )
+            )
+        } else if (durMap.isNotEmpty()) {
+            pendingRewards.add(
+                PendingGatherReward(
+                    itemDeltas = emptyMap(),
+                    xpGain = 0L,
+                    durabilityUsed = durMap,
+                )
+            )
         }
     }
 
@@ -581,7 +912,6 @@ class ForestWorldSimulation {
         }
     }
 
-    /** Normalized `0..1` progression across the current attack animation, or `0f` when idle. */
     fun attackSwingProgress(): Float {
         if (attackTimerSec <= 0f || attackDurationSec <= 0.001f) return 0f
         return (1f - (attackTimerSec / attackDurationSec)).coerceIn(0f, 1f)
@@ -601,9 +931,622 @@ class ForestWorldSimulation {
         return pickups.firstOrNull { it.id == id && it.active }
     }
 
-    fun getFocusedTree(): HarvestTreeNode? {
-        val id = focusedTreeId ?: return null
+    fun getFocusedNode(): HarvestTreeNode? {
+        val id = focusedNodeId ?: return null
         return harvestTrees.firstOrNull { it.id == id && it.active }
+            ?: harvestRocks.firstOrNull { it.id == id && it.active }
+            ?: harvestBushes.firstOrNull { it.id == id && it.active }
+    }
+
+    fun getFocusedTargetDescriptor(): FocusedTargetDescriptor? {
+        focusedAnimalId?.let { id ->
+            val a = animals.firstOrNull { it.id == id && it.state != AnimalAiState.DEAD }
+            if (a != null) {
+                return FocusedTargetDescriptor(
+                    id = a.id,
+                    titleFa = a.species.titleFa,
+                    hp = a.hp,
+                    maxHp = a.species.maxHp,
+                    worldX = a.worldX,
+                    worldY = terrainHeightAt(a.worldX, a.worldZ) + a.species.barHeight,
+                    worldZ = a.worldZ,
+                )
+            }
+        }
+        focusedCarcassId?.let { id ->
+            val c = carcasses.firstOrNull { it.id == id && it.active }
+            if (c != null) {
+                return FocusedTargetDescriptor(
+                    id = c.id,
+                    titleFa = c.species.carcassTitleFa,
+                    hp = c.hp,
+                    maxHp = c.maxHp,
+                    worldX = c.worldX,
+                    worldY = terrainHeightAt(c.worldX, c.worldZ) + 0.95f,
+                    worldZ = c.worldZ,
+                )
+            }
+        }
+        return getFocusedNode()?.let { n ->
+            FocusedTargetDescriptor(
+                id = n.id,
+                titleFa = n.titleFa,
+                hp = n.hp,
+                maxHp = n.maxHp,
+                worldX = n.worldX,
+                worldY = terrainHeightAt(n.worldX, n.worldZ) + n.barHeight,
+                worldZ = n.worldZ,
+            )
+        }
+    }
+
+    private fun deployTrapInFrontOfPixel() {
+        val slot = worldTraps.firstOrNull { !it.active } ?: worldTraps.firstOrNull() ?: return
+        val dist = 1.15f
+        var tx = pixelX + sin(pixelYaw) * dist
+        var tz = pixelZ + cos(pixelYaw) * dist
+        val r = hypot(tx, tz)
+        if (r > 9.4f && r > 0.01f) {
+            tx = tx / r * 9.4f
+            tz = tz / r * 9.4f
+        }
+        slot.worldX = tx
+        slot.worldZ = tz
+        slot.active = true
+        slot.triggered = false
+        slot.caughtAnimalId = null
+
+        val ty = terrainHeightAt(tx, tz)
+        pendingPopups.add(
+            PendingWorldPopup(
+                id = nextPopupId++,
+                text = "تله کار گذاشته شد",
+                kind = FloatingPopupKind.RESOURCE,
+                worldX = tx,
+                worldY = ty + 0.65f,
+                worldZ = tz,
+            )
+        )
+    }
+
+    private fun updateTrapsAndWildlife(dt: Float) {
+        // Despawn expired carcasses
+        for (carcass in carcasses) {
+            if (!carcass.active) continue
+            if (carcass.hitShakeSec > 0f) {
+                carcass.hitShakeSec = (carcass.hitShakeSec - dt).coerceAtLeast(0f)
+            }
+            carcass.despawnSec -= dt
+            if (carcass.despawnSec <= 0f) {
+                carcass.active = false
+                if (focusedCarcassId == carcass.id) focusedCarcassId = null
+            }
+        }
+
+        for (animal in animals) {
+            if (animal.hitShakeSec > 0f) {
+                animal.hitShakeSec = (animal.hitShakeSec - dt).coerceAtLeast(0f)
+            }
+            if (animal.attackCooldownSec > 0f) {
+                animal.attackCooldownSec = (animal.attackCooldownSec - dt).coerceAtLeast(0f)
+            }
+            if (animal.alertBadgeSec > 0f) {
+                animal.alertBadgeSec = (animal.alertBadgeSec - dt).coerceAtLeast(0f)
+            }
+
+            if (animal.state == AnimalAiState.DEAD) {
+                animal.respawnSec -= dt
+                if (animal.respawnSec <= 0f) {
+                    animal.hp = animal.species.maxHp
+                    animal.worldX = animal.homeX
+                    animal.worldZ = animal.homeZ
+                    animal.wanderTargetX = animal.homeX
+                    animal.wanderTargetZ = animal.homeZ
+                    animal.state = AnimalAiState.WANDER
+                    animal.stateTimerSec = 0f
+                    animal.trappedByTrapId = null
+                    animal.chargeHitDealt = false
+                }
+                continue
+            }
+
+            // Soft separation from Pixel
+            pushCircleOut(animal.worldX, animal.worldZ, animal.species.collisionRadius + 0.30f)
+
+            val dxToPixel = pixelX - animal.worldX
+            val dzToPixel = pixelZ - animal.worldZ
+            val distToPixel = hypot(dxToPixel, dzToPixel)
+            val ty = terrainHeightAt(animal.worldX, animal.worldZ)
+
+            // Check armed rope traps for small catchable animals
+            if (animal.species.isSmallTrapPrey && animal.state != AnimalAiState.TRAPPED) {
+                for (trap in worldTraps) {
+                    if (!trap.active || trap.triggered) continue
+                    val td = hypot(trap.worldX - animal.worldX, trap.worldZ - animal.worldZ)
+                    if (td <= 1.25f) {
+                        trap.triggered = true
+                        trap.caughtAnimalId = animal.id
+                        animal.state = AnimalAiState.TRAPPED
+                        animal.trappedByTrapId = trap.id
+                        animal.worldX = trap.worldX
+                        animal.worldZ = trap.worldZ
+                        animal.speedNorm = 0f
+                        pendingPopups.add(
+                            PendingWorldPopup(
+                                id = nextPopupId++,
+                                text = "${animal.species.titleFa} در تله افتاد!",
+                                kind = FloatingPopupKind.ALERT,
+                                worldX = trap.worldX,
+                                worldY = ty + 0.95f,
+                                worldZ = trap.worldZ,
+                            )
+                        )
+                        break
+                    }
+                }
+            }
+
+            when (animal.state) {
+                AnimalAiState.TRAPPED -> {
+                    animal.speedNorm = 0f
+                    animal.walkPhase += dt * 7f
+                    // Gentle struggle twitch while snared
+                    animal.yaw += sin(elapsedSec * 6f) * 0.04f
+                }
+
+                AnimalAiState.WANDER -> {
+                    // Check if Pixel startles or provokes animal
+                    if (animal.species == AnimalSpecies.COYOTE && distToPixel <= animal.species.alertRadius) {
+                        animal.state = AnimalAiState.ALERT
+                        animal.stateTimerSec = 0.36f
+                        spawnAlertBang(animal, "!")
+                    } else if (animal.species == AnimalSpecies.BOAR && distToPixel <= animal.species.alertRadius) {
+                        startBoarChargeWindup(animal)
+                    } else if (!animal.species.isPredator && distToPixel <= animal.species.alertRadius) {
+                        animal.state = AnimalAiState.ALERT
+                        animal.stateTimerSec = 0.30f
+                        spawnAlertBang(animal, "!")
+                    } else {
+                        // Also gently steer curious rabbits/pheasants toward nearby armed traps
+                        if (animal.species.isSmallTrapPrey && Random.nextFloat() < 0.03f) {
+                            val nearbyTrap = worldTraps.firstOrNull {
+                                it.active && !it.triggered && hypot(it.worldX - animal.worldX, it.worldZ - animal.worldZ) < 3.4f
+                            }
+                            if (nearbyTrap != null) {
+                                animal.wanderTargetX = nearbyTrap.worldX
+                                animal.wanderTargetZ = nearbyTrap.worldZ
+                                animal.idlePauseSec = 0f
+                            }
+                        }
+
+                        if (animal.idlePauseSec > 0f) {
+                            animal.idlePauseSec -= dt
+                            animal.speedNorm = (animal.speedNorm - dt * 4f).coerceAtLeast(0f)
+                        } else {
+                            val wx = animal.wanderTargetX - animal.worldX
+                            val wz = animal.wanderTargetZ - animal.worldZ
+                            val wd = hypot(wx, wz)
+                            if (wd < 0.35f) {
+                                val angle = Random.nextFloat() * 2f * PI.toFloat()
+                                val rad = 1.2f + Random.nextFloat() * 1.9f
+                                animal.wanderTargetX = (animal.homeX + cos(angle) * rad).coerceIn(-9.2f, 9.2f)
+                                animal.wanderTargetZ = (animal.homeZ + sin(angle) * rad).coerceIn(-9.2f, 9.2f)
+                                animal.idlePauseSec = 0.9f + Random.nextFloat() * 1.6f
+                            } else {
+                                moveAnimalToward(animal, animal.wanderTargetX, animal.wanderTargetZ, animal.species.walkSpeed, dt)
+                            }
+                        }
+                    }
+                }
+
+                AnimalAiState.ALERT -> {
+                    animal.speedNorm = 0f
+                    val faceYaw = atan2(dxToPixel, dzToPixel)
+                    animal.yaw = lerpAngle(animal.yaw, faceYaw, (dt * 12f).coerceAtMost(1f))
+                    animal.stateTimerSec -= dt
+                    if (animal.stateTimerSec <= 0f) {
+                        animal.state = when (animal.species) {
+                            AnimalSpecies.COYOTE -> AnimalAiState.CHASE
+                            AnimalSpecies.BOAR -> AnimalAiState.CHARGE_WINDUP
+                            else -> AnimalAiState.FLEE
+                        }
+                    }
+                }
+
+                AnimalAiState.FLEE -> {
+                    if (distToPixel >= animal.species.safeDistance) {
+                        animal.state = AnimalAiState.WANDER
+                        animal.idlePauseSec = 1.1f
+                        animal.speedNorm = 0f
+                    } else {
+                        val awayX = if (distToPixel > 0.01f) -dxToPixel / distToPixel else 0f
+                        val awayZ = if (distToPixel > 0.01f) -dzToPixel / distToPixel else 1f
+                        val goalX = (animal.worldX + awayX * 4.0f).coerceIn(-9.4f, 9.4f)
+                        val goalZ = (animal.worldZ + awayZ * 4.0f).coerceIn(-9.4f, 9.4f)
+                        moveAnimalToward(animal, goalX, goalZ, animal.species.chaseOrFleeSpeed, dt)
+                    }
+                }
+
+                AnimalAiState.CHASE -> {
+                    if (distToPixel > animal.species.safeDistance) {
+                        animal.state = AnimalAiState.WANDER
+                        animal.idlePauseSec = 1.0f
+                    } else if (distToPixel <= 1.38f) {
+                        animal.speedNorm = 0f
+                        animal.yaw = lerpAngle(animal.yaw, atan2(dxToPixel, dzToPixel), (dt * 10f).coerceAtMost(1f))
+                        if (animal.attackCooldownSec <= 0f) {
+                            animal.attackCooldownSec = 1.25f
+                            dealAnimalHitToPixel(animal, animal.species.attackDamage)
+                        }
+                    } else {
+                        moveAnimalToward(animal, pixelX, pixelZ, animal.species.chaseOrFleeSpeed, dt)
+                    }
+                }
+
+                AnimalAiState.CHARGE_WINDUP -> {
+                    animal.speedNorm = 0f
+                    // Track Pixel gently during first 0.25s of telegraph, then lock line direction!
+                    if (animal.stateTimerSec > 0.52f) {
+                        val aimYaw = atan2(dxToPixel, dzToPixel)
+                        animal.chargeYaw = aimYaw
+                        animal.yaw = aimYaw
+                    }
+                    animal.stateTimerSec -= dt
+                    if (animal.stateTimerSec <= 0f) {
+                        animal.state = AnimalAiState.CHARGING
+                        animal.stateTimerSec = 0.56f
+                        animal.chargeHitDealt = false
+                    }
+                }
+
+                AnimalAiState.CHARGING -> {
+                    val step = animal.species.chaseOrFleeSpeed * dt
+                    animal.worldX += sin(animal.chargeYaw) * step
+                    animal.worldZ += cos(animal.chargeYaw) * step
+                    animal.speedNorm = 1f
+                    animal.walkPhase += dt * 15f
+                    animal.yaw = animal.chargeYaw
+
+                    val hitDist = hypot(pixelX - animal.worldX, pixelZ - animal.worldZ)
+                    if (!animal.chargeHitDealt && hitDist <= 1.08f) {
+                        animal.chargeHitDealt = true
+                        dealAnimalHitToPixel(animal, animal.species.attackDamage)
+                    }
+
+                    animal.stateTimerSec -= dt
+                    val rEdge = hypot(animal.worldX, animal.worldZ)
+                    if (animal.stateTimerSec <= 0f || rEdge >= 9.6f) {
+                        animal.state = AnimalAiState.CHASE
+                        animal.attackCooldownSec = 1.45f
+                    }
+                }
+
+                AnimalAiState.DEAD -> Unit
+            }
+
+            // Keep living animals out of landmarks & inside clearing
+            for (lm in ForestLandmarkId.entries) {
+                val dx = animal.worldX - lm.worldX
+                val dz = animal.worldZ - lm.worldZ
+                val d = hypot(dx, dz)
+                val minD = lm.collisionRadius + animal.species.collisionRadius + 0.1f
+                if (d < minD && d > 0.001f) {
+                    val push = (minD - d) / d
+                    animal.worldX += dx * push
+                    animal.worldZ += dz * push
+                }
+            }
+            val rLim = hypot(animal.worldX, animal.worldZ)
+            if (rLim > 9.6f && rLim > 0.001f) {
+                animal.worldX = animal.worldX / rLim * 9.6f
+                animal.worldZ = animal.worldZ / rLim * 9.6f
+            }
+        }
+    }
+
+    private fun moveAnimalToward(animal: WildAnimalEntity, tx: Float, tz: Float, speed: Float, dt: Float) {
+        val dx = tx - animal.worldX
+        val dz = tz - animal.worldZ
+        val d = hypot(dx, dz)
+        if (d < 0.02f) {
+            animal.speedNorm = 0f
+            return
+        }
+        val step = (speed * dt).coerceAtMost(d)
+        animal.worldX += (dx / d) * step
+        animal.worldZ += (dz / d) * step
+        animal.yaw = lerpAngle(animal.yaw, atan2(dx, dz), (dt * 10f).coerceAtMost(1f))
+        animal.speedNorm = (speed / 6.4f).coerceIn(0.25f, 1f)
+        animal.walkPhase += dt * (6f + animal.speedNorm * 8f)
+    }
+
+    private fun spawnAlertBang(animal: WildAnimalEntity, text: String) {
+        animal.alertBadgeSec = 1.35f
+        if (text.length > 2) {
+            val ty = terrainHeightAt(animal.worldX, animal.worldZ)
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = text,
+                    kind = FloatingPopupKind.ALERT,
+                    worldX = animal.worldX,
+                    worldY = ty + animal.species.popupHeight + 0.35f,
+                    worldZ = animal.worldZ,
+                )
+            )
+        }
+    }
+
+    private fun startBoarChargeWindup(boar: WildAnimalEntity) {
+        boar.state = AnimalAiState.CHARGE_WINDUP
+        boar.stateTimerSec = 0.78f
+        boar.chargeYaw = atan2(pixelX - boar.worldX, pixelZ - boar.worldZ)
+        boar.yaw = boar.chargeYaw
+        boar.chargeDistance = 4.6f
+        boar.chargeHitDealt = false
+        boar.alertBadgeSec = 1.15f
+        spawnAlertBang(boar, "! شارژ گراز")
+    }
+
+    private fun dealAnimalHitToPixel(animal: WildAnimalEntity, rawDamage: Int) {
+        if (rawDamage <= 0) return
+        val blocked = playerShielding
+        val finalDmg = if (blocked) (rawDamage * 0.25f).roundToInt().coerceAtLeast(1) else rawDamage
+        val ty = terrainHeightAt(pixelX, pixelZ)
+
+        // Knockback Pixel gently away from impact
+        val kx = pixelX - animal.worldX
+        val kz = pixelZ - animal.worldZ
+        val kd = hypot(kx, kz).coerceAtLeast(0.01f)
+        val push = if (blocked) 0.25f else 0.65f
+        pixelX += (kx / kd) * push
+        pixelZ += (kz / kd) * push
+
+        cameraShakeTrauma = maxOf(cameraShakeTrauma, if (blocked) 0.22f else 0.65f)
+        pendingPopups.add(
+            PendingWorldPopup(
+                id = nextPopupId++,
+                text = if (blocked) "دفاع! -$finalDmg" else "-$finalDmg",
+                kind = if (blocked) FloatingPopupKind.XP else FloatingPopupKind.ALERT,
+                worldX = pixelX,
+                worldY = ty + 1.35f,
+                worldZ = pixelZ,
+            )
+        )
+        pendingRewards.add(
+            PendingGatherReward(
+                itemDeltas = emptyMap(),
+                xpGain = 0L,
+                playerDamageTaken = finalDmg.toDouble(),
+            )
+        )
+    }
+
+    private fun strikeWildAnimal(
+        animal: WildAnimalEntity,
+        isHeavy: Boolean,
+        weaponSlot: Int,
+        tools: ToolCombatSnapshot,
+    ) {
+        val targetYaw = atan2(animal.worldX - pixelX, animal.worldZ - pixelZ)
+        pixelYaw = lerpAngle(pixelYaw, targetYaw, 0.72f)
+
+        val usedWeaponId: String? = when {
+            weaponSlot == 1 && tools.equippedWeaponId.isNotBlank() && tools.durabilityOf(tools.equippedWeaponId) > 0L -> tools.equippedWeaponId
+            weaponSlot == 2 && tools.equippedToolId.isNotBlank() && tools.durabilityOf(tools.equippedToolId) > 0L -> tools.equippedToolId
+            else -> null
+        }
+        val usedDur = usedWeaponId?.let { tools.durabilityOf(it) } ?: -1L
+        val isDull = usedWeaponId != null && usedDur in 1L..GameItemCatalog.DULL_DURABILITY_THRESHOLD
+        if (isDull) attackDurationSec *= 1.35f
+        attackTimerSec = attackDurationSec
+
+        val comboMult = when {
+            isHeavy -> 1.85f
+            activeComboStep == 1 -> 1.0f
+            activeComboStep == 2 -> 1.2f
+            else -> 1.5f
+        }
+        val baseDmg = when (usedWeaponId) {
+            "stone_spear" -> 34f
+            "wooden_club" -> 26f
+            "stone_axe" -> 22f
+            "stone_pickaxe" -> 20f
+            "stone_sickle" -> 19f
+            "stone_shovel" -> 17f
+            else -> 15f
+        }
+        val dmg = (baseDmg * comboMult * (if (isDull) 0.65f else 1f)).roundToInt().coerceAtLeast(5)
+        animal.hp = (animal.hp - dmg).coerceAtLeast(0)
+        animal.hitShakeSec = 0.25f
+
+        focusedAnimalId = animal.id
+        focusedNodeId = null
+        focusedCarcassId = null
+        focusTimerSec = 4.2f
+        cameraShakeTrauma = maxOf(cameraShakeTrauma, if (isHeavy || activeComboStep == 3) 0.48f else 0.28f)
+
+        val ty = terrainHeightAt(animal.worldX, animal.worldZ)
+        pendingPopups.add(
+            PendingWorldPopup(
+                id = nextPopupId++,
+                text = if (isHeavy || activeComboStep == 3) "-$dmg!" else "-$dmg",
+                kind = if (isHeavy || activeComboStep == 3) FloatingPopupKind.HEAVY_DAMAGE else FloatingPopupKind.DAMAGE,
+                worldX = animal.worldX,
+                worldY = ty + animal.species.popupHeight,
+                worldZ = animal.worldZ,
+            )
+        )
+
+        val durUsed = if (usedWeaponId != null) mapOf(usedWeaponId to 1L) else emptyMap()
+
+        if (animal.hp <= 0) {
+            // Release trap if caught
+            animal.trappedByTrapId?.let { trapId ->
+                worldTraps.firstOrNull { it.id == trapId }?.apply {
+                    active = false
+                    triggered = false
+                    caughtAnimalId = null
+                }
+            }
+            animal.trappedByTrapId = null
+            animal.state = AnimalAiState.DEAD
+            animal.respawnSec = 35f
+            focusedAnimalId = null
+
+            // Activate carcass at death position
+            val carcass = carcasses.firstOrNull { it.id == "carcass_${animal.id}" }
+            if (carcass != null) {
+                carcass.worldX = animal.worldX
+                carcass.worldZ = animal.worldZ
+                carcass.yaw = animal.yaw
+                carcass.hp = carcass.maxHp
+                carcass.active = true
+                carcass.despawnSec = 90f
+                focusedCarcassId = carcass.id
+                focusTimerSec = 4.5f
+            }
+
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = "+${animal.species.xpReward} XP",
+                    kind = FloatingPopupKind.XP,
+                    worldX = animal.worldX + 0.2f,
+                    worldY = ty + animal.species.popupHeight + 0.4f,
+                    worldZ = animal.worldZ,
+                )
+            )
+            pendingRewards.add(
+                PendingGatherReward(
+                    itemDeltas = emptyMap(),
+                    xpGain = animal.species.xpReward,
+                    durabilityUsed = durUsed,
+                    smallPreyDelta = if (animal.species.isSmallTrapPrey) 1L else 0L,
+                    predatorsDelta = if (animal.species.isPredator) 1L else 0L,
+                )
+            )
+        } else {
+            // React to being struck!
+            when (animal.species) {
+                AnimalSpecies.BOAR -> {
+                    if (animal.state != AnimalAiState.CHARGE_WINDUP && animal.state != AnimalAiState.CHARGING) {
+                        startBoarChargeWindup(animal)
+                    }
+                }
+                AnimalSpecies.COYOTE -> {
+                    if (animal.state == AnimalAiState.WANDER) {
+                        spawnAlertBang(animal, "!")
+                        animal.state = AnimalAiState.CHASE
+                    }
+                }
+                else -> {
+                    if (animal.state != AnimalAiState.TRAPPED && animal.state != AnimalAiState.FLEE) {
+                        spawnAlertBang(animal, "!")
+                        animal.state = AnimalAiState.FLEE
+                    }
+                }
+            }
+            if (durUsed.isNotEmpty()) {
+                pendingRewards.add(PendingGatherReward(itemDeltas = emptyMap(), xpGain = 0L, durabilityUsed = durUsed))
+            }
+        }
+    }
+
+    private fun harvestCarcass(
+        carcass: AnimalCarcassNode,
+        isHeavy: Boolean,
+        tools: ToolCombatSnapshot,
+    ) {
+        val targetYaw = atan2(carcass.worldX - pixelX, carcass.worldZ - pixelZ)
+        pixelYaw = lerpAngle(pixelYaw, targetYaw, 0.72f)
+        attackTimerSec = attackDurationSec
+
+        val sickleDur = tools.durabilityOf("stone_sickle")
+        val hasSickle = sickleDur > 0L
+        val ty = terrainHeightAt(carcass.worldX, carcass.worldZ)
+
+        focusedCarcassId = carcass.id
+        focusedNodeId = null
+        focusedAnimalId = null
+        focusTimerSec = 3.6f
+
+        if (!hasSickle) {
+            carcass.hitShakeSec = 0.12f
+            cameraShakeTrauma = maxOf(cameraShakeTrauma, 0.14f)
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = if (sickleDur == 0L) "داس سنگی شکسته!" else "برداشت لاشه: نیاز به داس سنگی!",
+                    kind = FloatingPopupKind.HEAVY_DAMAGE,
+                    worldX = carcass.worldX,
+                    worldY = ty + 0.95f,
+                    worldZ = carcass.worldZ,
+                )
+            )
+            return
+        }
+
+        val dmg = if (isHeavy) 40 else 25
+        carcass.hp = (carcass.hp - dmg).coerceAtLeast(0)
+        carcass.hitShakeSec = 0.24f
+        cameraShakeTrauma = maxOf(cameraShakeTrauma, 0.32f)
+
+        pendingPopups.add(
+            PendingWorldPopup(
+                id = nextPopupId++,
+                text = "-$dmg",
+                kind = FloatingPopupKind.DAMAGE,
+                worldX = carcass.worldX,
+                worldY = ty + 0.72f,
+                worldZ = carcass.worldZ,
+            )
+        )
+
+        if (carcass.hp <= 0) {
+            carcass.active = false
+            focusedCarcassId = null
+            val drops = carcass.species.rollCarcassDrops()
+            val label = drops.entries.joinToString(" • ") { (id, qty) ->
+                "+$qty ${GameItemCatalog.titleOf(id)}"
+            }
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = label,
+                    kind = FloatingPopupKind.RESOURCE,
+                    worldX = carcass.worldX,
+                    worldY = ty + 0.95f,
+                    worldZ = carcass.worldZ,
+                )
+            )
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = "+18 XP",
+                    kind = FloatingPopupKind.XP,
+                    worldX = carcass.worldX + 0.25f,
+                    worldY = ty + 1.25f,
+                    worldZ = carcass.worldZ,
+                )
+            )
+            pendingRewards.add(
+                PendingGatherReward(
+                    itemDeltas = drops,
+                    xpGain = 18L,
+                    durabilityUsed = mapOf("stone_sickle" to 1L),
+                    carcassesSkinnedDelta = 1L,
+                )
+            )
+        } else {
+            pendingRewards.add(
+                PendingGatherReward(
+                    itemDeltas = emptyMap(),
+                    xpGain = 0L,
+                    durabilityUsed = mapOf("stone_sickle" to 1L),
+                )
+            )
+        }
     }
 
     fun drainPendingPopups(out: MutableList<PendingWorldPopup>) {
@@ -624,9 +1567,39 @@ class ForestWorldSimulation {
         return (sin(x * 0.28f) * cos(z * 0.25f) * 0.08f) + rim * rim * 0.025f
     }
 
+    fun getActiveAnimalAlerts(): List<ActiveAnimalAlertDescriptor> {
+        val out = ArrayList<ActiveAnimalAlertDescriptor>(4)
+        for (animal in animals) {
+            if (animal.state == AnimalAiState.DEAD || animal.state == AnimalAiState.TRAPPED) continue
+            val show = animal.alertBadgeSec > 0f ||
+                animal.state == AnimalAiState.ALERT ||
+                animal.state == AnimalAiState.CHARGE_WINDUP
+            if (show) {
+                val ty = terrainHeightAt(animal.worldX, animal.worldZ)
+                val badgeText = if (animal.species == AnimalSpecies.BOAR && animal.state == AnimalAiState.CHARGE_WINDUP) {
+                    "! شارژ"
+                } else {
+                    "!"
+                }
+                out.add(
+                    ActiveAnimalAlertDescriptor(
+                        id = animal.id,
+                        text = badgeText,
+                        isDanger = animal.species.isPredator,
+                        worldX = animal.worldX,
+                        worldY = ty + animal.species.barHeight + 0.35f,
+                        worldZ = animal.worldZ,
+                    )
+                )
+            }
+        }
+        return out
+    }
+
     fun buildHudSnapshot(
         focusedHud: FocusedResourceHud? = null,
         projectedPopups: List<WorldFloatingPopup> = emptyList(),
+        projectedAlerts: List<WorldAlertBadge> = emptyList(),
     ): WorldHudSnapshot {
         var nearest: ForestLandmarkId? = null
         var bestDist = Float.MAX_VALUE
@@ -660,6 +1633,7 @@ class ForestWorldSimulation {
             radarBlips = blips,
             focusedResource = focusedHud,
             newPopups = projectedPopups,
+            alertBadges = projectedAlerts,
         )
     }
 

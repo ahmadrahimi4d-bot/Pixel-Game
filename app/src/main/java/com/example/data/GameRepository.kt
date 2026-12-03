@@ -3,6 +3,9 @@ package com.example.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.R
+import com.example.game.CraftingRecipeDef
+import com.example.game.GameItemCatalog
+import com.example.game.HohoQuestDef
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -54,10 +57,19 @@ class GameRepository(
         private const val KEY_BIOME = "current_biome"
         private const val KEY_WEAPON = "active_weapon"
         private const val KEY_LAMP = "belt_lamp_active"
+        private const val KEY_WORKSHOP_REPAIRED = "workshop_repaired"
+        private const val KEY_EQUIPPED_WEAPON_ID = "equipped_weapon_id"
+        private const val KEY_EQUIPPED_TOOL_ID = "equipped_tool_id"
+        private const val KEY_STARTER_SEEDED = "starter_club_seeded"
         private const val KEY_PROLOGUE_SEEN = "prologue_seen"
         private const val KEY_BRIDGE_BUILT = "river_bridge_built"
         private const val KEY_PORTALS = "repaired_portals"
         private const val KEY_UNLOCKED_LOGS = "unlocked_logs"
+        private const val KEY_CLAIMED_QUESTS = "claimed_quests"
+        private const val KEY_TRAPS_PLACED = "traps_placed_count"
+        private const val KEY_SMALL_PREY_HUNTED = "small_prey_hunted"
+        private const val KEY_PREDATORS_DEFEATED = "predators_defeated"
+        private const val KEY_CARCASSES_SKINNED = "carcasses_skinned"
         private const val KEY_ARENA_CLEARED = "arena_last_cleared_ms"
         private const val KEY_INVENTORY = "inventory_json"
 
@@ -129,6 +141,7 @@ class GameRepository(
     private fun readLocalProfile(): PlayerProfileDoc {
         val portalsRaw = prefs.getString(KEY_PORTALS, "FOREST") ?: "FOREST"
         val logsRaw = prefs.getString(KEY_UNLOCKED_LOGS, "") ?: ""
+        val questsRaw = prefs.getString(KEY_CLAIMED_QUESTS, "") ?: ""
         return PlayerProfileDoc(
             id = LOCAL_USER_ID,
             userId = LOCAL_USER_ID,
@@ -144,10 +157,18 @@ class GameRepository(
             currentBiome = prefs.getString(KEY_BIOME, "FOREST") ?: "FOREST",
             activeWeapon = prefs.getString(KEY_WEAPON, "FIST") ?: "FIST",
             beltLampActive = prefs.getBoolean(KEY_LAMP, false),
+            workshopRepaired = prefs.getBoolean(KEY_WORKSHOP_REPAIRED, false),
+            equippedWeaponId = prefs.getString(KEY_EQUIPPED_WEAPON_ID, "wooden_club") ?: "wooden_club",
+            equippedToolId = prefs.getString(KEY_EQUIPPED_TOOL_ID, "") ?: "",
             prologueSeen = prefs.getBoolean(KEY_PROLOGUE_SEEN, false),
             riverBridgeBuilt = prefs.getBoolean(KEY_BRIDGE_BUILT, false),
             repairedPortals = portalsRaw.split(",").filter { it.isNotBlank() }.ifEmpty { listOf("FOREST") },
             unlockedLogs = logsRaw.split(",").filter { it.isNotBlank() },
+            claimedQuests = questsRaw.split(",").filter { it.isNotBlank() },
+            trapsPlacedCount = prefs.getLong(KEY_TRAPS_PLACED, 0L),
+            smallPreyHunted = prefs.getLong(KEY_SMALL_PREY_HUNTED, 0L),
+            predatorsDefeated = prefs.getLong(KEY_PREDATORS_DEFEATED, 0L),
+            carcassesSkinned = prefs.getLong(KEY_CARCASSES_SKINNED, 0L),
             arenaLastClearedMs = prefs.getLong(KEY_ARENA_CLEARED, 0L),
         )
     }
@@ -166,10 +187,18 @@ class GameRepository(
             .putString(KEY_BIOME, profile.currentBiome)
             .putString(KEY_WEAPON, profile.activeWeapon)
             .putBoolean(KEY_LAMP, profile.beltLampActive)
+            .putBoolean(KEY_WORKSHOP_REPAIRED, profile.workshopRepaired)
+            .putString(KEY_EQUIPPED_WEAPON_ID, profile.equippedWeaponId)
+            .putString(KEY_EQUIPPED_TOOL_ID, profile.equippedToolId)
             .putBoolean(KEY_PROLOGUE_SEEN, profile.prologueSeen)
             .putBoolean(KEY_BRIDGE_BUILT, profile.riverBridgeBuilt)
             .putString(KEY_PORTALS, profile.repairedPortals.joinToString(","))
             .putString(KEY_UNLOCKED_LOGS, profile.unlockedLogs.joinToString(","))
+            .putString(KEY_CLAIMED_QUESTS, profile.claimedQuests.joinToString(","))
+            .putLong(KEY_TRAPS_PLACED, profile.trapsPlacedCount)
+            .putLong(KEY_SMALL_PREY_HUNTED, profile.smallPreyHunted)
+            .putLong(KEY_PREDATORS_DEFEATED, profile.predatorsDefeated)
+            .putLong(KEY_CARCASSES_SKINNED, profile.carcassesSkinned)
             .putLong(KEY_ARENA_CLEARED, profile.arenaLastClearedMs)
             .apply()
         localProfileFlow.value = profile
@@ -323,6 +352,21 @@ class GameRepository(
             val current = localProfileFlow.value
             val updated = if (current.displayName.isBlank()) current.copy(displayName = safeName) else current
             writeLocalProfile(updated)
+            if (!prefs.getBoolean(KEY_STARTER_SEEDED, false)) {
+                prefs.edit().putBoolean(KEY_STARTER_SEEDED, true).apply()
+                val inv = localInventoryFlow.value.toMutableList()
+                if (inv.none { it.itemId == "wooden_club" }) {
+                    inv.add(
+                        InventoryEntryDoc(
+                            id = "wooden_club",
+                            itemId = "wooden_club",
+                            quantity = 1L,
+                            durability = GameItemCatalog.STONE_TOOL_MAX_DURABILITY,
+                        )
+                    )
+                    writeLocalInventory(inv)
+                }
+            }
             return Result.success(updated)
         }
         var docPath = "users/unknown"
@@ -395,6 +439,9 @@ class GameRepository(
                     "currentBiome" -> next.copy(currentBiome = value as? String ?: next.currentBiome)
                     "activeWeapon" -> next.copy(activeWeapon = value as? String ?: next.activeWeapon)
                     "beltLampActive" -> next.copy(beltLampActive = value as? Boolean ?: next.beltLampActive)
+                    "workshopRepaired" -> next.copy(workshopRepaired = value as? Boolean ?: next.workshopRepaired)
+                    "equippedWeaponId" -> next.copy(equippedWeaponId = value as? String ?: next.equippedWeaponId)
+                    "equippedToolId" -> next.copy(equippedToolId = value as? String ?: next.equippedToolId)
                     "prologueSeen" -> next.copy(prologueSeen = value as? Boolean ?: next.prologueSeen)
                     "riverBridgeBuilt" -> next.copy(riverBridgeBuilt = value as? Boolean ?: next.riverBridgeBuilt)
                     "repairedPortals" -> next.copy(repairedPortals = (value as? List<String>) ?: next.repairedPortals)
@@ -600,6 +647,201 @@ class GameRepository(
             handleFirestoreError(e, OperationType.WRITE, "users/inventory")
             Result.failure(e)
         }
+    }
+
+    suspend fun craftItem(recipe: CraftingRecipeDef): Result<GatherAwardResult> {
+        val currentInv = localInventoryFlow.value.toMutableList()
+        for ((reqId, reqQty) in recipe.ingredients) {
+            val owned = currentInv.firstOrNull { it.itemId == reqId }?.quantity ?: 0L
+            if (owned < reqQty) {
+                return Result.failure(IllegalStateException("مواد اولیه کافی نیست"))
+            }
+        }
+        recipe.ingredients.forEach { (reqId, reqQty) ->
+            val idx = currentInv.indexOfFirst { it.itemId == reqId }
+            if (idx >= 0) {
+                val left = (currentInv[idx].quantity - reqQty).coerceAtLeast(0L)
+                if (left <= 0L) {
+                    currentInv.removeAt(idx)
+                } else {
+                    currentInv[idx] = currentInv[idx].copy(quantity = left)
+                }
+            }
+        }
+        val outDef = GameItemCatalog.getItem(recipe.outputItemId)
+        val outIdx = currentInv.indexOfFirst { it.itemId == recipe.outputItemId }
+        val maxDur = outDef?.maxDurability ?: 0L
+        if (outIdx >= 0) {
+            val existing = currentInv[outIdx]
+            currentInv[outIdx] = existing.copy(
+                quantity = (existing.quantity + recipe.outputQty).coerceIn(0L, 99999L),
+                durability = if (maxDur > 0L) maxDur else existing.durability,
+            )
+        } else {
+            currentInv.add(
+                InventoryEntryDoc(
+                    id = recipe.outputItemId,
+                    itemId = recipe.outputItemId,
+                    quantity = recipe.outputQty.coerceIn(1L, 99999L),
+                    durability = if (maxDur > 0L) maxDur else 100L,
+                )
+            )
+        }
+        writeLocalInventory(currentInv)
+
+        // Auto-equip first crafted Stone Tool into Slot 2 or Stone Spear into Slot 1 if better/empty
+        val prevProfile = localProfileFlow.value
+        var nextProfile = prevProfile
+        if (outDef != null && outDef.isTool && prevProfile.equippedToolId.isBlank()) {
+            nextProfile = nextProfile.copy(equippedToolId = outDef.id)
+        } else if (outDef?.id == "stone_spear") {
+            nextProfile = nextProfile.copy(equippedWeaponId = "stone_spear")
+        }
+        if (nextProfile != prevProfile) {
+            writeLocalProfile(nextProfile)
+        }
+
+        return awardGatherAndXp(itemDeltas = emptyMap(), xpGain = recipe.xpReward)
+    }
+
+    suspend fun repairWorkshop(): Result<GatherAwardResult> {
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val cost = GameItemCatalog.workshopRepairCost
+        for ((reqId, reqQty) in cost) {
+            val owned = currentInv.firstOrNull { it.itemId == reqId }?.quantity ?: 0L
+            if (owned < reqQty) {
+                return Result.failure(IllegalStateException("مواد لازم برای تعمیر کارگاه کافی نیست"))
+            }
+        }
+        cost.forEach { (reqId, reqQty) ->
+            val idx = currentInv.indexOfFirst { it.itemId == reqId }
+            if (idx >= 0) {
+                val left = (currentInv[idx].quantity - reqQty).coerceAtLeast(0L)
+                if (left <= 0L) currentInv.removeAt(idx)
+                else currentInv[idx] = currentInv[idx].copy(quantity = left)
+            }
+        }
+        writeLocalInventory(currentInv)
+        writeLocalProfile(localProfileFlow.value.copy(workshopRepaired = true))
+        return awardGatherAndXp(itemDeltas = emptyMap(), xpGain = 35L)
+    }
+
+    suspend fun repairTool(itemId: String): Result<Unit> {
+        val def = GameItemCatalog.getItem(itemId) ?: return Result.failure(IllegalArgumentException("آیتم نامعتبر"))
+        if (!def.hasDurability) return Result.failure(IllegalArgumentException("نیاز به تعمیر ندارد"))
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val targetIdx = currentInv.indexOfFirst { it.itemId == itemId && it.quantity > 0L }
+        if (targetIdx < 0) return Result.failure(IllegalStateException("ابزار در کوله‌پشتی نیست"))
+
+        val repairCost = GameItemCatalog.stoneToolRepairCost
+        for ((reqId, reqQty) in repairCost) {
+            val owned = currentInv.firstOrNull { it.itemId == reqId }?.quantity ?: 0L
+            if (owned < reqQty) return Result.failure(IllegalStateException("چخماق برای تعمیر کافی نیست"))
+        }
+        repairCost.forEach { (reqId, reqQty) ->
+            val idx = currentInv.indexOfFirst { it.itemId == reqId }
+            if (idx >= 0) {
+                val left = (currentInv[idx].quantity - reqQty).coerceAtLeast(0L)
+                if (left <= 0L) currentInv.removeAt(idx)
+                else currentInv[idx] = currentInv[idx].copy(quantity = left)
+            }
+        }
+        val freshIdx = currentInv.indexOfFirst { it.itemId == itemId }
+        if (freshIdx >= 0) {
+            currentInv[freshIdx] = currentInv[freshIdx].copy(durability = def.maxDurability)
+        }
+        writeLocalInventory(currentInv)
+        return Result.success(Unit)
+    }
+
+    suspend fun consumeToolDurability(itemId: String, amount: Long = 1L) {
+        if (itemId.isBlank() || amount <= 0L) return
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val idx = currentInv.indexOfFirst { it.itemId == itemId && it.quantity > 0L }
+        if (idx < 0) return
+        val entry = currentInv[idx]
+        val nextDur = (entry.durability - amount).coerceAtLeast(0L)
+        if (nextDur != entry.durability) {
+            currentInv[idx] = entry.copy(durability = nextDur)
+            writeLocalInventory(currentInv)
+        }
+    }
+
+    suspend fun dropInventoryItem(itemId: String, count: Long = 1L) {
+        if (itemId.isBlank() || count <= 0L) return
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val idx = currentInv.indexOfFirst { it.itemId == itemId }
+        if (idx < 0) return
+        val entry = currentInv[idx]
+        val left = (entry.quantity - count).coerceAtLeast(0L)
+        if (left <= 0L) {
+            currentInv.removeAt(idx)
+            val profile = localProfileFlow.value
+            var nextProfile = profile
+            if (profile.equippedWeaponId == itemId) nextProfile = nextProfile.copy(equippedWeaponId = "")
+            if (profile.equippedToolId == itemId) nextProfile = nextProfile.copy(equippedToolId = "")
+            if (nextProfile != profile) writeLocalProfile(nextProfile)
+        } else {
+            currentInv[idx] = entry.copy(quantity = left)
+        }
+        writeLocalInventory(currentInv)
+    }
+
+    suspend fun consumeRopeTrapForDeploy(): Result<Unit> {
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val idx = currentInv.indexOfFirst { it.itemId == "rope_trap" && it.quantity > 0L }
+        if (idx < 0) {
+            return Result.failure(IllegalStateException("تله ریسمانی در کوله‌پشتی ندارید"))
+        }
+        val left = (currentInv[idx].quantity - 1L).coerceAtLeast(0L)
+        if (left <= 0L) currentInv.removeAt(idx) else currentInv[idx] = currentInv[idx].copy(quantity = left)
+        writeLocalInventory(currentInv)
+        val prev = localProfileFlow.value
+        writeLocalProfile(prev.copy(trapsPlacedCount = prev.trapsPlacedCount + 1L))
+        return Result.success(Unit)
+    }
+
+    suspend fun recordHuntStats(
+        smallPreyDelta: Long = 0L,
+        predatorsDelta: Long = 0L,
+        carcassesSkinnedDelta: Long = 0L,
+    ) {
+        if (smallPreyDelta == 0L && predatorsDelta == 0L && carcassesSkinnedDelta == 0L) return
+        val prev = localProfileFlow.value
+        writeLocalProfile(
+            prev.copy(
+                smallPreyHunted = (prev.smallPreyHunted + smallPreyDelta).coerceAtLeast(0L),
+                predatorsDefeated = (prev.predatorsDefeated + predatorsDelta).coerceAtLeast(0L),
+                carcassesSkinned = (prev.carcassesSkinned + carcassesSkinnedDelta).coerceAtLeast(0L),
+            )
+        )
+    }
+
+    suspend fun applyPlayerCombatDamage(damage: Double): Boolean {
+        if (damage <= 0.0) return false
+        val prev = localProfileFlow.value
+        val nextHp = prev.hp - damage
+        return if (nextHp <= 0.0) {
+            writeLocalProfile(prev.copy(hp = prev.maxHp, energy = prev.maxEnergy))
+            true
+        } else {
+            writeLocalProfile(prev.copy(hp = nextHp.coerceIn(1.0, prev.maxHp)))
+            false
+        }
+    }
+
+    suspend fun claimHohoQuest(quest: HohoQuestDef): Result<GatherAwardResult> {
+        val prev = localProfileFlow.value
+        if (prev.claimedQuests.contains(quest.id)) {
+            return Result.failure(IllegalStateException("پاداش این مأموریت قبلاً دریافت شده است"))
+        }
+        writeLocalProfile(
+            prev.copy(
+                claimedQuests = prev.claimedQuests + quest.id,
+                coins = prev.coins + quest.coinReward,
+            )
+        )
+        return awardGatherAndXp(itemDeltas = emptyMap(), xpGain = quest.xpReward)
     }
 
     suspend fun placeStructure(

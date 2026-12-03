@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -81,7 +82,6 @@ import com.example.R
 import com.example.data.GameRepository
 import com.example.data.InventoryEntryDoc
 import com.example.data.PlayerProfileDoc
-import com.example.game.StoryCatalog
 import com.example.scene3d.FilamentForestSceneView
 import com.example.scene3d.FloatingPopupKind
 import com.example.scene3d.FocusedResourceHud
@@ -89,11 +89,16 @@ import com.example.scene3d.ForestLandmarkId
 import com.example.scene3d.ForestWorldSimulation
 import com.example.scene3d.RadarBlip
 import com.example.scene3d.ScenePerfStats
+import com.example.scene3d.WorldAlertBadge
 import com.example.scene3d.WorldFloatingPopup
-import com.example.ui.components.ChamferedShape
+import com.example.ui.components.GameBagXpPlate
+import com.example.ui.components.GameCodexWindowFrame
 import com.example.ui.components.GameImageMedallion
-import com.example.ui.components.GameSettingsWindowFrame
+import com.example.ui.components.GamePaintedTabPlate
+import com.example.ui.components.GamePaintedTrackBar
+import com.example.ui.components.GameResourceHpPlaque
 import com.example.ui.components.GameTexturedButton
+import com.example.ui.components.ItemArtIcon
 import com.example.ui.components.SculptedPortraitStatusPlate
 import com.example.ui.components.TexturedButtonStyle
 import com.example.ui.theme.AmberCopper
@@ -104,7 +109,6 @@ import com.example.ui.theme.EmeraldGlow
 import com.example.ui.theme.IvoryCream
 import com.example.ui.theme.ObsidianForest
 import com.example.ui.theme.OilGold
-import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.GameUiSettings
 import com.example.viewmodel.GameViewModel
 import com.example.viewmodel.HudWeaponSlot
@@ -128,9 +132,14 @@ fun GameHudScreen(
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
     val worldSnapshot by viewModel.worldSnapshot.collectAsStateWithLifecycle()
     val inventory by viewModel.inventory.collectAsStateWithLifecycle()
+    val weaponSlots by viewModel.weaponSlots.collectAsStateWithLifecycle()
+    val toolCombatState by viewModel.toolCombatState.collectAsStateWithLifecycle()
     val showHohoDialogue by viewModel.showHohoDialogue.collectAsStateWithLifecycle()
     val hohoDialogueIndex by viewModel.hohoDialogueIndex.collectAsStateWithLifecycle()
     val inspectedLandmark by viewModel.inspectedLandmark.collectAsStateWithLifecycle()
+    val showInventoryModal by viewModel.showInventoryModal.collectAsStateWithLifecycle()
+    val showWorkshopModal by viewModel.showWorkshopModal.collectAsStateWithLifecycle()
+    val workshopHandCraftOnly by viewModel.workshopHandCraftOnly.collectAsStateWithLifecycle()
 
     val worldSimulation = remember { ForestWorldSimulation() }
     var perfStats by remember { mutableStateOf(ScenePerfStats()) }
@@ -139,6 +148,8 @@ fun GameHudScreen(
 
     BackHandler {
         when {
+            showWorkshopModal -> viewModel.dismissWorkshop()
+            showInventoryModal -> viewModel.dismissInventory()
             showHohoDialogue -> viewModel.dismissHohoDialogue()
             inspectedLandmark != null -> viewModel.dismissLandmarkInspect()
             showCodexModal -> showCodexModal = false
@@ -156,19 +167,32 @@ fun GameHudScreen(
             attackTriggerSeq = hud.attackTriggerSeq,
             attackIsHeavy = hud.attackIsHeavy,
             pickupTriggerSeq = hud.pickupTriggerSeq,
+            placeTrapTriggerSeq = hud.placeTrapTriggerSeq,
             selectedWeaponSlot = hud.selectedWeaponSlot,
+            toolState = toolCombatState,
             shielding = hud.shielding,
             beltLampActive = hud.beltLampActive,
             ambientParticles = settings.ambientParticles,
             onHudSnapshot = { snapshot -> viewModel.updateWorldSnapshot(snapshot) },
-            onGatherReward = { deltas, xpGain -> viewModel.recordGatherReward(deltas, xpGain) },
+            onGatherReward = { deltas, xpGain, durUsed, smallPrey, predators, skinned, dmgTaken ->
+                viewModel.recordGatherReward(
+                    itemDeltas = deltas,
+                    xpGain = xpGain,
+                    durabilityUsed = durUsed,
+                    smallPreyDelta = smallPrey,
+                    predatorsDelta = predators,
+                    carcassesSkinnedDelta = skinned,
+                    playerDamageTaken = dmgTaken,
+                )
+            },
             onPerfStats = { stats -> perfStats = stats },
             modifier = Modifier.fillMaxSize(),
         )
 
-        // World-space resource HP bar + floating combat/gather numbers above 3D world
+        // World-space resource HP bar, animal ! alert badges + floating combat/gather numbers above 3D world
         WorldSpaceCombatAndGatherLayer(
             focusedResource = worldSnapshot.focusedResource,
+            alertBadges = worldSnapshot.alertBadges,
             incomingPopups = worldSnapshot.newPopups,
             modifier = Modifier.fillMaxSize(),
         )
@@ -262,6 +286,15 @@ fun GameHudScreen(
                             }
 
                             GameImageMedallion(
+                                drawableRes = R.drawable.ui_hud_medallion_bag,
+                                contentDescription = "کوله‌پشتی",
+                                size = 52.dp,
+                                isActive = showInventoryModal,
+                                modifier = Modifier.testTag("hud_bag_button"),
+                                onTap = { viewModel.openInventory() },
+                            )
+
+                            GameImageMedallion(
                                 drawableRes = if (drawerExpanded) {
                                     R.drawable.ui_hud_medallion_close
                                 } else {
@@ -313,18 +346,29 @@ fun GameHudScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val nearby = worldSnapshot.nearbyLandmark
+                        val trapQty = inventory.firstOrNull { it.itemId == "rope_trap" }?.quantity ?: 0L
                         AnimatedVisibility(
-                            visible = nearby != null && !showHohoDialogue && !showCodexModal && inspectedLandmark == null,
+                            visible = nearby != null &&
+                                !showHohoDialogue &&
+                                !showCodexModal &&
+                                !showInventoryModal &&
+                                !showWorkshopModal &&
+                                inspectedLandmark == null,
                             enter = fadeIn() + scaleIn(initialScale = 0.90f),
                             exit = fadeOut() + scaleOut(targetScale = 0.90f),
                         ) {
                             nearby?.let { lm ->
+                                val workshopLabel = if (profile.workshopRepaired) {
+                                    "ورود به کارگاه"
+                                } else {
+                                    "بررسی کارگاه ویران"
+                                }
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                     GameTexturedButton(
                                         onClick = { viewModel.interactWithNearbyLandmark() },
                                         style = TexturedButtonStyle.EMERALD,
                                         modifier = Modifier
-                                            .width(176.dp)
+                                            .height(48.dp)
                                             .testTag("hud_interact_landmark"),
                                     ) {
                                         if (lm == ForestLandmarkId.HOHO_ROCK) {
@@ -333,26 +377,38 @@ fun GameHudScreen(
                                                 contentDescription = null,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
-                                                    .size(22.dp)
+                                                    .size(20.dp)
                                                     .clip(CircleShape)
                                                     .border(1.dp, BorderCopper, CircleShape),
                                             )
                                             Text(
-                                                text = "گفتگو با هوهو",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                                                text = "هوهو",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
                                             )
                                         } else {
-                                            Image(
-                                                painter = painterResource(id = R.drawable.ui_icon_codex_book),
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier.size(18.dp),
-                                            )
+                                            if (lm == ForestLandmarkId.RUINED_WORKSHOP) {
+                                                ItemArtIcon(
+                                                    itemId = "WORKSHOP_TOOLS",
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            } else {
+                                                Image(
+                                                    painter = painterResource(id = R.drawable.ui_icon_codex_book),
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Fit,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
                                             Text(
-                                                text = "بررسی ${lm.titleFa}",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp),
+                                                text = if (lm == ForestLandmarkId.RUINED_WORKSHOP) {
+                                                    workshopLabel
+                                                } else {
+                                                    "بررسی"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp),
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -363,8 +419,44 @@ fun GameHudScreen(
                             }
                         }
 
+                        if (trapQty > 0L &&
+                            !showHohoDialogue &&
+                            !showCodexModal &&
+                            !showInventoryModal &&
+                            !showWorkshopModal
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                GamePaintedTabPlate(
+                                    selected = true,
+                                    onClick = { viewModel.deployRopeTrap() },
+                                    modifier = Modifier
+                                        .width(122.dp)
+                                        .height(30.dp)
+                                        .testTag("hud_quick_deploy_trap"),
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ItemArtIcon(
+                                            itemId = "rope_trap",
+                                            contentDescription = "کاشت تله",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = "کاشت تله ($trapQty)",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                            fontWeight = FontWeight.Bold,
+                                            color = OilGold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         TexturedWeaponDock3Slots(
-                            slots = viewModel.weaponSlots,
+                            slots = weaponSlots,
                             selectedSlot = hud.selectedWeaponSlot,
                             onSelectSlot = { viewModel.selectWeaponSlot(it) },
                             modifier = Modifier.alpha(settings.hudOpacity),
@@ -471,9 +563,12 @@ fun GameHudScreen(
                         .padding(10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    HohoSanctuaryDialogueModal(
+                    HohoSanctuaryAndQuestsModal(
+                        profile = profile,
+                        inventory = inventory,
                         dialogueIndex = hohoDialogueIndex,
-                        onNext = { viewModel.advanceHohoDialogue() },
+                        onNextDialogue = { viewModel.advanceHohoDialogue() },
+                        onClaimQuest = { questId -> viewModel.claimHohoQuest(questId) },
                         onDismiss = { viewModel.dismissHohoDialogue() },
                     )
                 }
@@ -499,6 +594,115 @@ fun GameHudScreen(
                         LandmarkInspectModal(
                             landmark = landmark,
                             onClose = { viewModel.dismissLandmarkInspect() },
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showInventoryModal,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ObsidianForest.copy(alpha = 0.80f))
+                        .clickable { viewModel.dismissInventory() }
+                        .safeDrawingPadding()
+                        .padding(10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {},
+                    ) {
+                        InventoryThreePanelModal(
+                            profile = profile,
+                            inventory = inventory,
+                            weaponSlots = weaponSlots,
+                            selectedWeaponSlot = hud.selectedWeaponSlot,
+                            onSelectSlot = { viewModel.selectWeaponSlot(it) },
+                            onEquipItem = { itemId -> viewModel.equipItem(itemId) },
+                            onDeployTrap = { viewModel.deployRopeTrap() },
+                            onDropOne = { itemId -> viewModel.dropOneItem(itemId) },
+                            onOpenHandCraft = { viewModel.openWorkshop(handCraftOnly = true) },
+                            onClose = { viewModel.dismissInventory() },
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showWorkshopModal,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ObsidianForest.copy(alpha = 0.80f))
+                        .clickable { viewModel.dismissWorkshop() }
+                        .safeDrawingPadding()
+                        .padding(10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {},
+                    ) {
+                        WorkshopCraftingModal(
+                            profile = profile,
+                            inventory = inventory,
+                            handCraftOnly = workshopHandCraftOnly,
+                            feedbackMessage = hud.feedbackMessage,
+                            onCraftRecipe = { recipe -> viewModel.craftRecipe(recipe) },
+                            onRepairWorkshop = { viewModel.repairWorkshop() },
+                            onRepairTool = { itemId -> viewModel.repairTool(itemId) },
+                            onClose = { viewModel.dismissWorkshop() },
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = hud.feedbackMessage != null && !showWorkshopModal,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .safeDrawingPadding()
+                .padding(top = if (SHOW_DEBUG_FPS_BAR) 36.dp else 8.dp),
+        ) {
+            hud.feedbackMessage?.let { msg ->
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    GamePaintedTabPlate(
+                        selected = true,
+                        onClick = {},
+                        modifier = Modifier
+                            .widthIn(min = 180.dp, max = 380.dp)
+                            .height(34.dp)
+                            .testTag("hud_feedback_pill"),
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = OilGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp),
                         )
                     }
                 }
@@ -556,6 +760,7 @@ private class ActiveFloatingPopup(
 @Composable
 private fun WorldSpaceCombatAndGatherLayer(
     focusedResource: FocusedResourceHud?,
+    alertBadges: List<WorldAlertBadge>,
     incomingPopups: List<WorldFloatingPopup>,
     modifier: Modifier = Modifier,
 ) {
@@ -578,62 +783,61 @@ private fun WorldSpaceCombatAndGatherLayer(
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
 
-        // 1. World-space resource HP bar over struck/focused harvestable tree
+        // 0. World-space ! warning badges above startled or charging animals
+        alertBadges.forEach { badge ->
+            val isWide = badge.text.length > 2
+            val badgeW = if (isWide) 64.dp else 26.dp
+            val badgeH = 26.dp
+            val bx = (badge.normX * widthPx - with(density) { badgeW.toPx() } * 0.5f).roundToInt()
+            val by = (badge.normY * heightPx - with(density) { badgeH.toPx() }).roundToInt()
+            val rimColor = if (badge.isDanger) Color(0xFFFF4D43) else OilGold
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(bx, by) }
+                    .size(width = badgeW, height = badgeH)
+                    .testTag("world_alert_${badge.id}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val corner = size.height * 0.5f
+                    drawRoundRect(
+                        color = ObsidianForest.copy(alpha = 0.90f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
+                    )
+                    drawRoundRect(
+                        color = rimColor,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()),
+                    )
+                }
+                Text(
+                    text = badge.text,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = if (isWide) 10.sp else 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                    color = rimColor,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // 1. World-space painted resource HP plaque over struck/focused harvestable node
         focusedResource?.let { res ->
-            val barW = 118.dp
+            val barW = 136.dp
             val barWpx = with(density) { barW.toPx() }
             val barX = (res.normX * widthPx - barWpx * 0.5f).roundToInt()
             val barY = (res.normY * heightPx).roundToInt()
-            val hpFrac = (res.hp.toFloat() / res.maxHp.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-            val fillColor = if (hpFrac > 0.45f) EmeraldGlow else OilGold
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Column(
+                GameResourceHpPlaque(
+                    titleFa = res.titleFa,
+                    hp = res.hp,
+                    maxHp = res.maxHp,
                     modifier = Modifier
                         .offset { IntOffset(barX, barY) }
-                        .width(barW)
-                        .clip(ChamferedShape(5.dp))
-                        .background(ObsidianForest.copy(alpha = 0.84f))
-                        .border(1.2.dp, BorderCopper.copy(alpha = 0.92f), ChamferedShape(5.dp))
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
                         .testTag("world_resource_hp_bar"),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = res.titleFa,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                            color = IvoryCream,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = "${res.hp}/${res.maxHp}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
-                            color = CopperBright,
-                            maxLines = 1,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFF0A141A)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(hpFrac)
-                                .fillMaxHeight()
-                                .background(
-                                    Brush.horizontalGradient(listOf(fillColor.copy(alpha = 0.85f), fillColor))
-                                ),
-                        )
-                    }
-                }
+                )
             }
         }
 
@@ -656,7 +860,7 @@ private fun WorldSpaceCombatAndGatherLayer(
                 }
                 val popScale = if (p < 0.20f) 1.24f - 0.24f * (p / 0.20f) else 1f
                 val risePx = with(density) { (44.dp * p).toPx() }
-                val px = (entry.popup.normX * widthPx - with(density) { 46.dp.toPx() }).roundToInt()
+                val px = (entry.popup.normX * widthPx - with(density) { 78.dp.toPx() }).roundToInt()
                 val py = (entry.popup.normY * heightPx - risePx).roundToInt()
 
                 val textColor = when (entry.popup.kind) {
@@ -664,9 +868,11 @@ private fun WorldSpaceCombatAndGatherLayer(
                     FloatingPopupKind.HEAVY_DAMAGE -> OilGold
                     FloatingPopupKind.RESOURCE -> EmeraldGlow
                     FloatingPopupKind.XP -> CyanEnergy
+                    FloatingPopupKind.ALERT -> Color(0xFFFF5A4E)
                 }
                 val fontSize = when (entry.popup.kind) {
-                    FloatingPopupKind.HEAVY_DAMAGE -> 16.sp
+                    FloatingPopupKind.HEAVY_DAMAGE -> 15.sp
+                    FloatingPopupKind.ALERT -> 16.sp
                     FloatingPopupKind.RESOURCE -> 13.sp
                     else -> 14.sp
                 }
@@ -674,7 +880,7 @@ private fun WorldSpaceCombatAndGatherLayer(
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(px, py) }
-                        .width(92.dp)
+                        .width(156.dp)
                         .scale(popScale)
                         .alpha(alpha),
                     contentAlignment = Alignment.Center,
@@ -712,203 +918,34 @@ private fun CompactGatherBagStrip(
     val xpFrac = (profile.xp.toFloat() / xpNeeded.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(
-            modifier = modifier
-                .width(208.dp)
-                .clip(ChamferedShape(6.dp))
-                .background(ObsidianForest.copy(alpha = 0.78f))
-                .border(1.dp, BorderCopper.copy(alpha = 0.75f), ChamferedShape(6.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+        GameBagXpPlate(
+            xpFraction = xpFrac,
+            modifier = modifier,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "چخماق $flintQty",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
-                    color = CyanEnergy,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "شاخه $branchQty",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
-                    color = CopperBright,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "چوب $woodQty",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
-                    color = EmeraldGlow,
-                    maxLines = 1,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "XP ${profile.xp}/$xpNeeded",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                    color = TextSecondary,
-                    maxLines = 1,
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(3.5.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF0A141A)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(xpFrac)
-                            .fillMaxHeight()
-                            .background(Brush.horizontalGradient(listOf(EmeraldGlow, CyanEnergy))),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HohoSanctuaryDialogueModal(
-    dialogueIndex: Int,
-    onNext: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val lines = StoryCatalog.hohoIntroDialogues
-    val safeIndex = dialogueIndex.coerceIn(0, lines.lastIndex)
-    val isLast = safeIndex >= lines.lastIndex
-
-    GameSettingsWindowFrame(
-        modifier = Modifier
-            .fillMaxHeight(0.88f)
-            .widthIn(max = 720.dp)
-            .testTag("hoho_dialogue_modal"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ui_icon_codex_book),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Text(
-                        text = "پناهگاه هوهو • نگهبان خردمند جنگل",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CopperBright,
-                    )
-                }
-                GameImageMedallion(
-                    drawableRes = R.drawable.ui_hud_medallion_close,
-                    contentDescription = "بستن گفتگو",
-                    size = 38.dp,
-                    onTap = onDismiss,
-                    modifier = Modifier.testTag("hoho_dialogue_close"),
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier.size(90.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ui_medallion_frame),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Image(
-                        painter = painterResource(id = R.drawable.hoho_portrait),
-                        contentDescription = "هوهو",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize(0.62f)
-                            .clip(CircleShape)
-                            .border(1.2.dp, BorderCopper.copy(alpha = 0.85f), CircleShape),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                ) {
-                    Text(
-                        text = "هوهو می‌گوید:",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = CyanEnergy,
-                    )
-                    Text(
-                        text = lines[safeIndex],
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 12.5.sp,
-                            lineHeight = 20.sp,
-                        ),
-                        color = IvoryCream,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "بخش ${safeIndex + 1} از ${lines.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
-                )
-                GameTexturedButton(
-                    onClick = onNext,
-                    style = TexturedButtonStyle.EMERALD,
-                    modifier = Modifier
-                        .width(138.dp)
-                        .testTag("hoho_dialogue_next"),
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ui_icon_play),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isLast) "بسیار خب، بریم!" else "ادامه",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
-            }
+            Text(
+                text = "چخماق $flintQty",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                color = CyanEnergy,
+                maxLines = 1,
+            )
+            Text(
+                text = "شاخه $branchQty",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                color = CopperBright,
+                maxLines = 1,
+            )
+            Text(
+                text = "چوب $woodQty",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                color = EmeraldGlow,
+                maxLines = 1,
+            )
+            Text(
+                text = "${profile.coins} سکه",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                color = OilGold,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -928,7 +965,7 @@ private fun LandmarkInspectModal(
         ForestLandmarkId.HOHO_ROCK -> landmark.titleFa to landmark.hintFa
     }
 
-    GameSettingsWindowFrame(
+    GameCodexWindowFrame(
         modifier = Modifier
             .fillMaxHeight(0.88f)
             .widthIn(max = 720.dp)
@@ -1020,9 +1057,6 @@ private fun TexturedWeaponDock3Slots(
     onSelectSlot: (HudWeaponSlot) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lockedColorFilter = remember {
-        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.25f) })
-    }
     // Exact pixel-measured slot centers in ui_hud_weapon_dock.png (560x263) in LTR coordinates:
     // Left square = 21.07%, Middle square = 49.73%, Right square = 78.57%; Y center = 49.62%.
     // Slots are ordered RTL (slot 0 on the right, slot 1 middle, slot 2 left).
@@ -1050,6 +1084,11 @@ private fun TexturedWeaponDock3Slots(
             slots.take(3).forEachIndexed { idx, slot ->
                 val centerX = slotCentersX[idx]
                 val selected = slot.index == selectedSlot && slot.unlocked
+                val iconKey = when {
+                    !slot.unlocked -> "LOCKED"
+                    slot.index == 0 -> "FIST"
+                    else -> slot.itemId ?: slot.weaponId
+                }
                 Box(
                     modifier = Modifier
                         .offset(
@@ -1073,20 +1112,24 @@ private fun TexturedWeaponDock3Slots(
                                 ),
                         )
                     }
-                    val iconRes = when {
-                        !slot.unlocked -> R.drawable.ui_icon_lock
-                        slot.index == 0 -> R.drawable.ui_icon_fist
-                        else -> R.drawable.ui_icon_club
-                    }
-                    Image(
-                        painter = painterResource(id = iconRes),
+                    ItemArtIcon(
+                        itemId = iconKey,
                         contentDescription = slot.titleFa,
-                        contentScale = ContentScale.Fit,
-                        colorFilter = if (!slot.unlocked) lockedColorFilter else null,
                         modifier = Modifier
-                            .size(if (selected) 28.dp else 23.dp)
-                            .alpha(if (slot.unlocked) 1f else 0.55f),
+                            .size(if (selected) 26.dp else 22.dp)
+                            .alpha(if (slot.unlocked) 1f else 0.48f),
                     )
+                    if (slot.unlocked && slot.maxDurability > 0L) {
+                        GamePaintedTrackBar(
+                            fraction = slot.durability.toFloat() / slot.maxDurability.toFloat(),
+                            fillColor = durabilityColor(slot.durability, slot.maxDurability),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 2.dp)
+                                .width(28.dp)
+                                .height(4.dp),
+                        )
+                    }
                 }
             }
         }

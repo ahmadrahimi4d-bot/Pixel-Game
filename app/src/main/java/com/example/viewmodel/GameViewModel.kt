@@ -6,8 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.GameRepository
 import com.example.data.InventoryEntryDoc
 import com.example.data.PlayerProfileDoc
+import com.example.game.CraftingRecipeDef
+import com.example.game.GameItemCatalog
+import com.example.game.HohoQuestCatalog
 import com.example.game.StoryCatalog
 import com.example.scene3d.ForestLandmarkId
+import com.example.scene3d.ToolCombatSnapshot
 import com.example.scene3d.WorldHudSnapshot
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -18,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -37,8 +42,11 @@ data class GameUiSettings(
 data class HudWeaponSlot(
     val index: Int,
     val weaponId: String,
+    val itemId: String?,
     val titleFa: String,
     val unlocked: Boolean,
+    val durability: Long = -1L,
+    val maxDurability: Long = 0L,
 )
 
 data class HudPreviewState(
@@ -48,6 +56,7 @@ data class HudPreviewState(
     val attackTriggerSeq: Int = 0,
     val attackIsHeavy: Boolean = false,
     val pickupTriggerSeq: Int = 0,
+    val placeTrapTriggerSeq: Int = 0,
     val shielding: Boolean = false,
     val beltLampActive: Boolean = false,
     val joystickX: Float = 0f,
@@ -60,12 +69,6 @@ class GameViewModel(
     private val displayName: String,
     private val repository: GameRepository,
 ) : ViewModel() {
-
-    val weaponSlots = listOf(
-        HudWeaponSlot(0, "FIST", "مشت", unlocked = true),
-        HudWeaponSlot(1, "CLUB", "چماق", unlocked = true),
-        HudWeaponSlot(2, "LOCKED", "قفل", unlocked = false),
-    )
 
     private val _showMainMenu = MutableStateFlow(true)
     val showMainMenu: StateFlow<Boolean> = _showMainMenu.asStateFlow()
@@ -94,6 +97,15 @@ class GameViewModel(
     private val _inspectedLandmark = MutableStateFlow<ForestLandmarkId?>(null)
     val inspectedLandmark: StateFlow<ForestLandmarkId?> = _inspectedLandmark.asStateFlow()
 
+    private val _showInventoryModal = MutableStateFlow(false)
+    val showInventoryModal: StateFlow<Boolean> = _showInventoryModal.asStateFlow()
+
+    private val _showWorkshopModal = MutableStateFlow(false)
+    val showWorkshopModal: StateFlow<Boolean> = _showWorkshopModal.asStateFlow()
+
+    private val _workshopHandCraftOnly = MutableStateFlow(false)
+    val workshopHandCraftOnly: StateFlow<Boolean> = _workshopHandCraftOnly.asStateFlow()
+
     private var syncedInitialProfileWeapon = false
     private var bannerJob: Job? = null
     private var dashJob: Job? = null
@@ -114,7 +126,11 @@ class GameViewModel(
             val safe = profile ?: PlayerProfileDoc(id = userId, userId = userId, displayName = displayName)
             if (!syncedInitialProfileWeapon) {
                 syncedInitialProfileWeapon = true
-                val savedSlot = weaponSlots.firstOrNull { it.unlocked && it.weaponId == safe.activeWeapon }?.index ?: 0
+                val savedSlot = when (safe.activeWeapon) {
+                    "CLUB", "WEAPON" -> 1
+                    "TOOL" -> if (safe.equippedToolId.isNotBlank()) 2 else 0
+                    else -> 0
+                }
                 _hudState.value = _hudState.value.copy(
                     selectedWeaponSlot = savedSlot,
                     beltLampActive = safe.beltLampActive,
@@ -136,6 +152,77 @@ class GameViewModel(
             initialValue = UiState.Loading,
         )
 
+    val weaponSlots: StateFlow<List<HudWeaponSlot>> = combine(uiState, inventory) { state, inv ->
+        val profile = (state as? UiState.Success)?.data
+        val invMap = inv.associateBy { it.itemId }
+
+        val eqWeaponId = profile?.equippedWeaponId?.takeIf { it.isNotBlank() && invMap.containsKey(it) }
+            ?: listOf("stone_spear", "wooden_club").firstOrNull { invMap.containsKey(it) }
+        val weaponEntry = eqWeaponId?.let { invMap[it] }
+        val weaponDef = eqWeaponId?.let { GameItemCatalog.getItem(it) }
+
+        val eqToolId = profile?.equippedToolId?.takeIf { it.isNotBlank() && invMap.containsKey(it) }
+            ?: listOf("stone_axe", "stone_pickaxe", "stone_shovel", "stone_sickle").firstOrNull { invMap.containsKey(it) }
+        val toolEntry = eqToolId?.let { invMap[it] }
+        val toolDef = eqToolId?.let { GameItemCatalog.getItem(it) }
+
+        listOf(
+            HudWeaponSlot(
+                index = 0,
+                weaponId = "FIST",
+                itemId = null,
+                titleFa = "مشت",
+                unlocked = true,
+            ),
+            HudWeaponSlot(
+                index = 1,
+                weaponId = "CLUB",
+                itemId = weaponDef?.id,
+                titleFa = weaponDef?.titleFa ?: "سلاح",
+                unlocked = weaponEntry != null && weaponEntry.quantity > 0L,
+                durability = weaponEntry?.durability ?: -1L,
+                maxDurability = weaponDef?.maxDurability ?: 0L,
+            ),
+            HudWeaponSlot(
+                index = 2,
+                weaponId = "TOOL",
+                itemId = toolDef?.id,
+                titleFa = toolDef?.titleFa ?: "ابزار",
+                unlocked = toolEntry != null && toolEntry.quantity > 0L,
+                durability = toolEntry?.durability ?: -1L,
+                maxDurability = toolDef?.maxDurability ?: 0L,
+            ),
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = listOf(
+            HudWeaponSlot(0, "FIST", null, "مشت", unlocked = true),
+            HudWeaponSlot(1, "CLUB", "wooden_club", "چماق چوبی", unlocked = true, durability = 60L, maxDurability = 60L),
+            HudWeaponSlot(2, "TOOL", null, "ابزار", unlocked = false),
+        ),
+    )
+
+    val toolCombatState: StateFlow<ToolCombatSnapshot> = combine(uiState, inventory) { state, inv ->
+        val profile = (state as? UiState.Success)?.data
+        val invMap = inv.associateBy { it.itemId }
+        fun dur(id: String): Long = invMap[id]?.takeIf { it.quantity > 0L }?.durability ?: -1L
+        ToolCombatSnapshot(
+            equippedWeaponId = profile?.equippedWeaponId ?: "wooden_club",
+            equippedToolId = profile?.equippedToolId ?: "",
+            axeDurability = dur("stone_axe"),
+            pickaxeDurability = dur("stone_pickaxe"),
+            shovelDurability = dur("stone_shovel"),
+            sickleDurability = dur("stone_sickle"),
+            clubDurability = dur("wooden_club"),
+            spearDurability = dur("stone_spear"),
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ToolCombatSnapshot(),
+    )
+
     init {
         viewModelScope.launch {
             repository.ensureInitialProfile(displayName)
@@ -149,6 +236,8 @@ class GameViewModel(
     fun returnToMainMenu() {
         _showHohoDialogue.value = false
         _inspectedLandmark.value = null
+        _showInventoryModal.value = false
+        _showWorkshopModal.value = false
         _showMainMenu.value = true
     }
 
@@ -183,25 +272,166 @@ class GameViewModel(
         _worldSnapshot.value = snapshot
     }
 
-    fun recordGatherReward(itemDeltas: Map<String, Long>, xpGain: Long) {
-        if (itemDeltas.isEmpty() && xpGain <= 0L) return
+    fun recordGatherReward(
+        itemDeltas: Map<String, Long>,
+        xpGain: Long,
+        durabilityUsed: Map<String, Long> = emptyMap(),
+        smallPreyDelta: Long = 0L,
+        predatorsDelta: Long = 0L,
+        carcassesSkinnedDelta: Long = 0L,
+        playerDamageTaken: Double = 0.0,
+    ) {
         viewModelScope.launch {
-            repository.awardGatherAndXp(itemDeltas = itemDeltas, xpGain = xpGain)
+            if (itemDeltas.isNotEmpty() || xpGain > 0L) {
+                repository.awardGatherAndXp(itemDeltas = itemDeltas, xpGain = xpGain)
+            }
+            durabilityUsed.forEach { (itemId, amount) ->
+                repository.consumeToolDurability(itemId = itemId, amount = amount)
+            }
+            if (smallPreyDelta > 0L || predatorsDelta > 0L || carcassesSkinnedDelta > 0L) {
+                repository.recordHuntStats(
+                    smallPreyDelta = smallPreyDelta,
+                    predatorsDelta = predatorsDelta,
+                    carcassesSkinnedDelta = carcassesSkinnedDelta,
+                )
+            }
+            if (playerDamageTaken > 0.0) {
+                val revived = repository.applyPlayerCombatDamage(playerDamageTaken)
+                if (revived) {
+                    postHudFeedback("جان پیکسل تمام شد! بازیابی خودکار کنار کپسول فرود.")
+                }
+            }
+        }
+    }
+
+    fun deployRopeTrap() {
+        viewModelScope.launch {
+            val res = repository.consumeRopeTrapForDeploy()
+            if (res.isSuccess) {
+                _showInventoryModal.value = false
+                _hudState.value = _hudState.value.copy(
+                    placeTrapTriggerSeq = _hudState.value.placeTrapTriggerSeq + 1,
+                )
+                postHudFeedback("تله ریسمانی روی زمین کار گذاشته شد!")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "تله ریسمانی ندارید")
+            }
+        }
+    }
+
+    fun claimHohoQuest(questId: String) {
+        val quest = HohoQuestCatalog.quests.firstOrNull { it.id == questId } ?: return
+        viewModelScope.launch {
+            val res = repository.claimHohoQuest(quest)
+            if (res.isSuccess) {
+                postHudFeedback("+${quest.coinReward} سکه و +${quest.xpReward} XP دریافت شد!")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "خطا در دریافت پاداش")
+            }
         }
     }
 
     fun interactWithNearbyLandmark() {
         val landmark = _worldSnapshot.value.nearbyLandmark ?: return
-        if (landmark == ForestLandmarkId.HOHO_ROCK) {
-            _hohoDialogueIndex.value = 0
-            _showHohoDialogue.value = true
-        } else {
-            _inspectedLandmark.value = landmark
+        when (landmark) {
+            ForestLandmarkId.HOHO_ROCK -> {
+                _hohoDialogueIndex.value = 0
+                _showHohoDialogue.value = true
+            }
+            ForestLandmarkId.RUINED_WORKSHOP -> {
+                _workshopHandCraftOnly.value = false
+                _showWorkshopModal.value = true
+            }
+            else -> {
+                _inspectedLandmark.value = landmark
+            }
         }
     }
 
     fun dismissLandmarkInspect() {
         _inspectedLandmark.value = null
+    }
+
+    fun openInventory() {
+        _showWorkshopModal.value = false
+        _showInventoryModal.value = true
+    }
+
+    fun dismissInventory() {
+        _showInventoryModal.value = false
+    }
+
+    fun openWorkshop(handCraftOnly: Boolean = false) {
+        _showInventoryModal.value = false
+        _workshopHandCraftOnly.value = handCraftOnly
+        _showWorkshopModal.value = true
+    }
+
+    fun dismissWorkshop() {
+        _showWorkshopModal.value = false
+    }
+
+    fun equipItem(itemId: String) {
+        val def = GameItemCatalog.getItem(itemId) ?: return
+        viewModelScope.launch {
+            if (def.isWeapon) {
+                _hudState.value = _hudState.value.copy(selectedWeaponSlot = 1)
+                repository.updateProfile(
+                    mapOf(
+                        "equippedWeaponId" to itemId,
+                        "activeWeapon" to "CLUB",
+                    )
+                )
+            } else if (def.isTool) {
+                _hudState.value = _hudState.value.copy(selectedWeaponSlot = 2)
+                repository.updateProfile(
+                    mapOf(
+                        "equippedToolId" to itemId,
+                        "activeWeapon" to "TOOL",
+                    )
+                )
+            }
+        }
+    }
+
+    fun craftRecipe(recipe: CraftingRecipeDef) {
+        viewModelScope.launch {
+            val res = repository.craftItem(recipe)
+            if (res.isSuccess) {
+                val outTitle = GameItemCatalog.titleOf(recipe.outputItemId)
+                postHudFeedback("ساخته شد: $outTitle ×${recipe.outputQty}")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "مواد کافی نیست")
+            }
+        }
+    }
+
+    fun repairWorkshop() {
+        viewModelScope.launch {
+            val res = repository.repairWorkshop()
+            if (res.isSuccess) {
+                postHudFeedback("کارگاه باستانی با موفقیت تعمیر و فعال شد!")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "مواد کافی نیست")
+            }
+        }
+    }
+
+    fun repairTool(itemId: String) {
+        viewModelScope.launch {
+            val res = repository.repairTool(itemId)
+            if (res.isSuccess) {
+                postHudFeedback("${GameItemCatalog.titleOf(itemId)} به طور کامل تعمیر شد")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "خطا در تعمیر")
+            }
+        }
+    }
+
+    fun dropOneItem(itemId: String) {
+        viewModelScope.launch {
+            repository.dropInventoryItem(itemId = itemId, count = 1L)
+        }
     }
 
     fun advanceHohoDialogue() {

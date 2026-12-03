@@ -656,6 +656,365 @@ fun GameImageRowPlate(
 }
 
 /**
+ * Weathered Oak & Riveted Leather/Bronze Backpack Frame (`ui_panel_inventory`, 1280x673)
+ * locked to its natural 1.902:1 aspect ratio so inventory never looks like Settings.
+ */
+@Composable
+fun GameInventoryWindowFrame(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1280f / 673f)
+            .clickable(enabled = false) {},
+    ) {
+        val hPad = maxWidth * 0.072f
+        val vPad = maxHeight * 0.132f
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_inventory),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = hPad, vertical = vPad)
+                .clipToBounds(),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Carved Mossy Stone & Wrought Copper Workbench Frame (`ui_panel_workshop`, 1280x684)
+ * locked to its natural 1.871:1 aspect ratio for crafting & workshop repair.
+ */
+@Composable
+fun GameWorkshopWindowFrame(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1280f / 684f)
+            .clickable(enabled = false) {},
+    ) {
+        val hPad = maxWidth * 0.078f
+        val vPad = maxHeight * 0.140f
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_workshop),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = hPad, vertical = vPad)
+                .clipToBounds(),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Ancient Carved Slate & Owl-Feather Brass Quests Window (`ui_panel_quests`, 1280x714)
+ * locked strictly to its natural 1.7927:1 aspect ratio for HooHoo's Sanctuary & 4 Quests.
+ */
+@Composable
+fun GameQuestsWindowFrame(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1280f / 714f)
+            .clickable(enabled = false) {},
+    ) {
+        val hPad = maxWidth * 0.100f
+        val topPad = maxHeight * 0.175f
+        val bottomPad = maxHeight * 0.190f
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_quests),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = hPad, end = hPad, top = topPad, bottom = bottomPad)
+                .clipToBounds(),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Hand-painted square bronze & obsidian inventory slot (`ui_inventory_slot`, 256x256).
+ */
+@Composable
+fun GameInventorySlotTile(
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    equipped: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val tint = remember(selected, equipped) {
+        when {
+            selected -> ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.18f, 0f, 0f, 0f, 8f,
+                        0f, 1.32f, 0f, 0f, 16f,
+                        0f, 0f, 1.42f, 0f, 24f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+            equipped -> ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.05f, 0f, 0f, 0f, 0f,
+                        0f, 1.25f, 0f, 0f, 14f,
+                        0f, 0f, 1.12f, 0f, 8f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+            else -> null
+        }
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1f)
+            .let { base -> if (onClick != null) base.clickable(onClick = onClick) else base },
+        contentAlignment = Alignment.Center,
+    ) {
+        val pad = maxWidth * 0.14f
+        Image(
+            painter = painterResource(id = R.drawable.ui_inventory_slot),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            colorFilter = tint,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Sculpted horizontal tab/pill plaque backed by `ui_panel_prologue_subtitle` (1252x257)
+ * or `ui_panel_plaque` with zero Material boxes or borders.
+ */
+@Composable
+fun GamePaintedTabPlate(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val colorFilter = remember(selected) {
+        if (selected) {
+            ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.12f, 0f, 0f, 0f, 6f,
+                        0f, 1.32f, 0f, 0f, 18f,
+                        0f, 0f, 1.30f, 0f, 18f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+        } else null
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .alpha(if (selected) 1f else 0.72f)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val hPad = maxWidth * 0.08f
+        val vPad = maxHeight * 0.18f
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_prologue_subtitle),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            colorFilter = colorFilter,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = hPad, vertical = vPad),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Three-slice metallic slider track repurposed cleanly as a painted durability / progress bar.
+ */
+@Composable
+fun GamePaintedTrackBar(
+    fraction: Float,
+    fillColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val trackBmp = ImageBitmap.imageResource(id = R.drawable.ui_slider_track)
+    val clamped = fraction.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier.drawBehind {
+            drawThreeSliceHorizontal(bmp = trackBmp, capSrcWidth = 54)
+            val padX = size.height * 0.42f
+            val innerW = (size.width - padX * 2f).coerceAtLeast(1f)
+            val fillW = innerW * clamped
+            if (fillW > 1.5f) {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(fillColor.copy(alpha = 0.85f), fillColor)),
+                    topLeft = Offset(padX, size.height * 0.28f),
+                    size = Size(fillW, size.height * 0.44f),
+                    cornerRadius = CornerRadius(3f, 3f),
+                )
+            }
+        },
+    )
+}
+
+/**
+ * Painted Resource Strip & Recessed XP Bar Plate (`ui_hud_bag_xp_plate`, 960x208)
+ * sitting seamlessly under `SculptedPortraitStatusPlate`.
+ */
+@Composable
+fun GameBagXpPlate(
+    xpFraction: Float,
+    modifier: Modifier = Modifier,
+    topContent: @Composable RowScope.() -> Unit,
+) {
+    val clamped = xpFraction.coerceIn(0f, 1f)
+    BoxWithConstraints(
+        modifier = modifier
+            .width(208.dp)
+            .aspectRatio(960f / 208f),
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+
+        Image(
+            painter = painterResource(id = R.drawable.ui_hud_bag_xp_plate),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Top dark slate area for Flint / Branch / Wood / XP numbers
+        Row(
+            modifier = Modifier
+                .offset(x = w * 0.068f, y = h * 0.19f)
+                .size(width = w * 0.864f, height = h * 0.40f)
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            content = topContent,
+        )
+
+        // Bottom sculpted metal groove for live XP progress fill
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.072f, y = h * 0.688f)
+                .size(width = w * 0.856f, height = h * 0.095f)
+                .drawBehind {
+                    if (clamped > 0.005f) {
+                        val fillW = size.width * clamped
+                        drawRect(
+                            brush = Brush.horizontalGradient(listOf(EmeraldGlow, CyanEnergy)),
+                            size = Size(fillW, size.height),
+                        )
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.35f),
+                            start = Offset(0f, 0.8.dp.toPx()),
+                            end = Offset(fillW, 0.8.dp.toPx()),
+                            strokeWidth = 0.8.dp.toPx(),
+                        )
+                    }
+                },
+        )
+    }
+}
+
+/**
+ * Painted World-Space Resource Health Plaque backed by `ui_hud_bag_xp_plate` (960x208).
+ */
+@Composable
+fun GameResourceHpPlaque(
+    titleFa: String,
+    hp: Int,
+    maxHp: Int,
+    modifier: Modifier = Modifier,
+) {
+    val frac = (hp.toFloat() / maxHp.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    val fillColor = if (frac > 0.45f) EmeraldGlow else OilGold
+    BoxWithConstraints(
+        modifier = modifier
+            .width(136.dp)
+            .aspectRatio(960f / 208f),
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+        Image(
+            painter = painterResource(id = R.drawable.ui_hud_bag_xp_plate),
+            contentDescription = titleFa,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Row(
+            modifier = Modifier
+                .offset(x = w * 0.07f, y = h * 0.19f)
+                .size(width = w * 0.86f, height = h * 0.40f)
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = titleFa,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                color = IvoryCream,
+                maxLines = 1,
+            )
+            Text(
+                text = "$hp/$maxHp",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                color = CopperBright,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.072f, y = h * 0.688f)
+                .size(width = w * 0.856f, height = h * 0.095f)
+                .drawBehind {
+                    if (frac > 0.005f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(listOf(fillColor.copy(alpha = 0.85f), fillColor)),
+                            size = Size(size.width * frac, size.height),
+                        )
+                    }
+                },
+        )
+    }
+}
+
+/**
  * Sculpted Portrait Status Plate (`ui_hud_portrait_plate`, 720x402): Pixel avatar sits behind
  * the cutout circular bezel and 7 o'clock octagonal Level Crest socket; level number renders
  * flush inside the painted copper crest, and stat bars fill the three recessed steel channels.
