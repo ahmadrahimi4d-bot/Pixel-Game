@@ -633,6 +633,54 @@ fun ItemArtIcon(
                         drawCircle(color = sil, radius = w * 0.09f)
                     }
 
+                    "TAB_ALL" -> {
+                        val col = Color(0xFFF3E7D2)
+                        val pts = listOf(
+                            Offset(w * 0.22f, h * 0.22f),
+                            Offset(w * 0.56f, h * 0.22f),
+                            Offset(w * 0.22f, h * 0.56f),
+                            Offset(w * 0.56f, h * 0.56f),
+                        )
+                        pts.forEach { tl ->
+                            drawRoundRect(
+                                color = col,
+                                topLeft = tl,
+                                size = Size(w * 0.24f, h * 0.24f),
+                                cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
+                            )
+                        }
+                    }
+
+                    "TAB_REPAIR" -> {
+                        val metal = Color(0xFFD6E2E8)
+                        rotate(-35f) {
+                            drawRoundRect(
+                                color = metal,
+                                topLeft = Offset(w * 0.43f, h * 0.22f),
+                                size = Size(w * 0.14f, h * 0.62f),
+                                cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
+                            )
+                            drawCircle(
+                                color = metal,
+                                radius = w * 0.20f,
+                                center = Offset(w * 0.50f, h * 0.24f),
+                                style = Stroke(width = w * 0.09f),
+                            )
+                        }
+                    }
+
+                    "TAB_RESOURCES" -> {
+                        val crate = Color(0xFFD9A062)
+                        drawRoundRect(
+                            color = crate,
+                            topLeft = Offset(w * 0.18f, h * 0.22f),
+                            size = Size(w * 0.64f, h * 0.56f),
+                            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                        )
+                        drawLine(Color(0xFF6B4223), Offset(w * 0.18f, h * 0.50f), Offset(w * 0.82f, h * 0.50f), strokeWidth = w * 0.06f)
+                        drawLine(Color(0xFF6B4223), Offset(w * 0.50f, h * 0.22f), Offset(w * 0.50f, h * 0.78f), strokeWidth = w * 0.06f)
+                    }
+
                     else -> {
                         drawCircle(color = Color(0xFF64D8CB), radius = w * 0.28f)
                     }

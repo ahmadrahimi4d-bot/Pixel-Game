@@ -33,6 +33,13 @@ data class GatherAwardResult(
     val xpNeeded: Long,
 )
 
+data class BackpackUpgradeSpec(
+    val fromCapacity: Int,
+    val toCapacity: Int,
+    val coinCost: Long,
+    val itemCosts: Map<String, Long>,
+)
+
 /**
  * Dual-mode repository:
  * - Default (`cloudSyncEnabled = false`): Pure local SharedPreferences persistence with zero Firebase/Auth calls.
@@ -44,6 +51,8 @@ class GameRepository(
 ) {
     companion object {
         const val LOCAL_USER_ID = "local_explorer"
+        const val BASE_BACKPACK_CAPACITY = 25
+        const val MAX_BACKPACK_CAPACITY = 50
         private const val PREFS_NAME = "pixel_local_save"
         private const val KEY_DISPLAY_NAME = "display_name"
         private const val KEY_LEVEL = "level"
@@ -62,6 +71,7 @@ class GameRepository(
         private const val KEY_EQUIPPED_TOOL_ID = "equipped_tool_id"
         private const val KEY_SLOTTED_TOOLS = "slotted_tool_ids"
         private const val KEY_SLOTTED_WEAPONS = "slotted_weapon_slots"
+        private const val KEY_BACKPACK_CAPACITY = "backpack_capacity"
         private const val KEY_STARTER_SEEDED = "starter_club_seeded"
         private const val KEY_PROLOGUE_SEEN = "prologue_seen"
         private const val KEY_BRIDGE_BUILT = "river_bridge_built"
@@ -80,6 +90,15 @@ class GameRepository(
         private const val KEY_HUD_OPACITY = "ui_hud_opacity"
 
         fun xpNeededForLevel(level: Long): Long = level.coerceAtLeast(1L) * 50L
+
+        fun nextBackpackUpgradeSpec(currentCapacity: Int): BackpackUpgradeSpec? = when (currentCapacity) {
+            in 0..25 -> BackpackUpgradeSpec(25, 30, coinCost = 20L, itemCosts = emptyMap())
+            in 26..30 -> BackpackUpgradeSpec(30, 35, coinCost = 35L, itemCosts = mapOf("rope" to 2L))
+            in 31..35 -> BackpackUpgradeSpec(35, 40, coinCost = 50L, itemCosts = mapOf("hide" to 2L))
+            in 36..40 -> BackpackUpgradeSpec(40, 45, coinCost = 75L, itemCosts = mapOf("hide" to 3L, "rope" to 2L))
+            in 41..45 -> BackpackUpgradeSpec(45, 50, coinCost = 100L, itemCosts = mapOf("hide" to 4L, "sinew" to 2L))
+            else -> null
+        }
     }
 
     private val prefs: SharedPreferences by lazy {
@@ -114,6 +133,7 @@ class GameRepository(
                             itemId = itemId,
                             quantity = obj.optLong("quantity", 0L).coerceIn(0L, 99999L),
                             durability = obj.optLong("durability", 100L).coerceIn(0L, 500L),
+                            slotIndex = obj.optInt("slotIndex", -1),
                         )
                     )
                 }
@@ -123,21 +143,67 @@ class GameRepository(
         }
     }
 
+    private fun slottedSetFor(profile: PlayerProfileDoc): Set<String> =
+        (profile.slottedToolIds + profile.slottedWeaponSlots.filter { it.isNotBlank() }).toSet()
+
+    private fun findLowestFreeSlot(
+        items: List<InventoryEntryDoc>,
+        slotted: Set<String>,
+        excludeItemId: String? = null,
+    ): Int {
+        val used = items
+            .filter { it.quantity > 0L && it.itemId != excludeItemId && !slotted.contains(it.itemId) && it.slotIndex >= 0 }
+            .map { it.slotIndex }
+            .toSet()
+        var slot = 0
+        while (used.contains(slot)) slot++
+        return slot
+    }
+
+    private fun normalizeBackpackSlots(
+        items: List<InventoryEntryDoc>,
+        profile: PlayerProfileDoc = localProfileFlow.value,
+    ): List<InventoryEntryDoc> {
+        val slotted = slottedSetFor(profile)
+        val used = HashSet<Int>()
+        val result = items.filter { it.quantity > 0L }.toMutableList()
+        for (i in result.indices) {
+            val entry = result[i]
+            if (slotted.contains(entry.itemId)) {
+                if (entry.slotIndex != -1) result[i] = entry.copy(slotIndex = -1)
+            } else if (entry.slotIndex >= 0 && used.add(entry.slotIndex)) {
+                // Keep valid, non-colliding user-placed slot
+            } else {
+                result[i] = entry.copy(slotIndex = -2) // needs assignment
+            }
+        }
+        for (i in result.indices) {
+            if (result[i].slotIndex == -2) {
+                var free = 0
+                while (!used.add(free)) free++
+                result[i] = result[i].copy(slotIndex = free)
+            }
+        }
+        return result
+    }
+
     private fun writeLocalInventory(items: List<InventoryEntryDoc>) {
+        val normalized = normalizeBackpackSlots(items)
         val arr = JSONArray()
-        items.forEach { item ->
+        normalized.forEach { item ->
             if (item.itemId.isNotBlank() && item.quantity > 0L) {
                 arr.put(
                     JSONObject().apply {
                         put("itemId", item.itemId)
                         put("quantity", item.quantity.coerceIn(0L, 99999L))
                         put("durability", item.durability.coerceIn(0L, 500L))
+                        put("slotIndex", item.slotIndex)
                     }
                 )
             }
         }
         prefs.edit().putString(KEY_INVENTORY, arr.toString()).apply()
-        localInventoryFlow.value = items.filter { it.quantity > 0L }
+        localInventoryFlow.value = normalized
     }
 
     private fun readLocalProfile(): PlayerProfileDoc {
@@ -172,6 +238,8 @@ class GameRepository(
             equippedToolId = prefs.getString(KEY_EQUIPPED_TOOL_ID, "") ?: "",
             slottedToolIds = rawSlottedTools.split(",").filter { it.isNotBlank() }.distinct(),
             slottedWeaponSlots = parsedSlottedWeapons,
+            backpackCapacity = prefs.getInt(KEY_BACKPACK_CAPACITY, BASE_BACKPACK_CAPACITY)
+                .coerceIn(BASE_BACKPACK_CAPACITY, MAX_BACKPACK_CAPACITY),
             prologueSeen = prefs.getBoolean(KEY_PROLOGUE_SEEN, false),
             riverBridgeBuilt = prefs.getBoolean(KEY_BRIDGE_BUILT, false),
             repairedPortals = portalsRaw.split(",").filter { it.isNotBlank() }.ifEmpty { listOf("FOREST") },
@@ -190,6 +258,7 @@ class GameRepository(
         val normalizedProfile = profile.copy(
             slottedToolIds = profile.slottedToolIds.distinct(),
             slottedWeaponSlots = paddedWeapons,
+            backpackCapacity = profile.backpackCapacity.coerceIn(BASE_BACKPACK_CAPACITY, MAX_BACKPACK_CAPACITY),
         )
         prefs.edit()
             .putString(KEY_DISPLAY_NAME, normalizedProfile.displayName)
@@ -209,6 +278,7 @@ class GameRepository(
             .putString(KEY_EQUIPPED_TOOL_ID, normalizedProfile.equippedToolId)
             .putString(KEY_SLOTTED_TOOLS, normalizedProfile.slottedToolIds.joinToString(","))
             .putString(KEY_SLOTTED_WEAPONS, paddedWeapons.joinToString("|"))
+            .putInt(KEY_BACKPACK_CAPACITY, normalizedProfile.backpackCapacity)
             .putBoolean(KEY_PROLOGUE_SEEN, normalizedProfile.prologueSeen)
             .putBoolean(KEY_BRIDGE_BUILT, normalizedProfile.riverBridgeBuilt)
             .putString(KEY_PORTALS, normalizedProfile.repairedPortals.joinToString(","))
@@ -745,12 +815,15 @@ class GameRepository(
     suspend fun slotEquipmentItem(itemId: String, targetWeaponSlot: Int? = null): Result<Unit> {
         val def = GameItemCatalog.getItem(itemId)
             ?: return Result.failure(IllegalArgumentException("آیتم نامعتبر"))
-        val owned = localInventoryFlow.value.firstOrNull { it.itemId == itemId && it.quantity > 0L }
-            ?: return Result.failure(IllegalStateException("آیتم در کوله‌پشتی موجود نیست"))
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val ownedIdx = currentInv.indexOfFirst { it.itemId == itemId && it.quantity > 0L }
+        if (ownedIdx < 0) return Result.failure(IllegalStateException("آیتم در کوله‌پشتی موجود نیست"))
         if (!def.isTool && !def.isWeapon) {
             return Result.failure(IllegalArgumentException("فقط ابزار یا سلاح در پنل شخصیت قرار می‌گیرد"))
         }
         val prev = localProfileFlow.value
+        val incomingSlotIndex = currentInv[ownedIdx].slotIndex
+        var displacedItemId: String? = null
         val next = when {
             def.isTool -> {
                 val updatedTools = (prev.slottedToolIds + itemId).distinct()
@@ -761,24 +834,45 @@ class GameRepository(
             }
             else -> {
                 val weapons = MutableList(3) { idx -> prev.slottedWeaponSlots.getOrNull(idx) ?: "" }
-                for (i in weapons.indices) {
-                    if (weapons[i] == itemId) weapons[i] = ""
-                }
+                val oldSlotOfItem = weapons.indexOfFirst { it == itemId }
                 val slotIdx = targetWeaponSlot?.coerceIn(0, 2)
-                    ?: weapons.indexOfFirst { it.isBlank() }.takeIf { it >= 0 }
+                    ?: (if (oldSlotOfItem >= 0) oldSlotOfItem else weapons.indexOfFirst { it.isBlank() }.takeIf { it >= 0 })
                     ?: 0
-                weapons[slotIdx] = itemId
+                val existingInTarget = weapons[slotIdx]
+                if (oldSlotOfItem >= 0) {
+                    // Reorder/swap between character weapon slots
+                    weapons[oldSlotOfItem] = if (existingInTarget != itemId) existingInTarget else ""
+                    weapons[slotIdx] = itemId
+                } else {
+                    if (existingInTarget.isNotBlank() && existingInTarget != itemId) {
+                        displacedItemId = existingInTarget
+                    }
+                    weapons[slotIdx] = itemId
+                }
                 prev.copy(
                     slottedWeaponSlots = weapons,
                     equippedWeaponId = itemId,
                 )
             }
         }
+        currentInv[ownedIdx] = currentInv[ownedIdx].copy(slotIndex = -1)
+        if (displacedItemId != null) {
+            val dIdx = currentInv.indexOfFirst { it.itemId == displacedItemId }
+            if (dIdx >= 0) {
+                val fallbackSlot = if (incomingSlotIndex >= 0) incomingSlotIndex else findLowestFreeSlot(
+                    currentInv,
+                    slottedSetFor(next),
+                    excludeItemId = displacedItemId,
+                )
+                currentInv[dIdx] = currentInv[dIdx].copy(slotIndex = fallbackSlot)
+            }
+        }
         writeLocalProfile(next)
+        writeLocalInventory(currentInv)
         return Result.success(Unit)
     }
 
-    suspend fun unslotEquipmentItem(itemId: String): Result<Unit> {
+    suspend fun unslotEquipmentItem(itemId: String, targetBackpackSlot: Int? = null): Result<Unit> {
         val prev = localProfileFlow.value
         val nextTools = prev.slottedToolIds.filterNot { it == itemId }
         val nextWeapons = List(3) { idx ->
@@ -791,15 +885,132 @@ class GameRepository(
         } else {
             prev.equippedWeaponId
         }
+        val nextProfile = prev.copy(
+            slottedToolIds = nextTools,
+            slottedWeaponSlots = nextWeapons,
+            equippedToolId = nextEqTool,
+            equippedWeaponId = nextEqWeapon,
+        )
+        writeLocalProfile(nextProfile)
+
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val idx = currentInv.indexOfFirst { it.itemId == itemId }
+        if (idx >= 0) {
+            val slotted = slottedSetFor(nextProfile)
+            val desiredSlot = targetBackpackSlot?.takeIf { s ->
+                s in 0 until nextProfile.backpackCapacity &&
+                    currentInv.none { it.quantity > 0L && !slotted.contains(it.itemId) && it.slotIndex == s }
+            } ?: findLowestFreeSlot(currentInv, slotted, excludeItemId = itemId)
+            currentInv[idx] = currentInv[idx].copy(slotIndex = desiredSlot)
+            writeLocalInventory(currentInv)
+        }
+        return Result.success(Unit)
+    }
+
+    suspend fun moveBackpackItem(itemId: String, targetSlotIndex: Int): Result<Unit> {
+        val profile = localProfileFlow.value
+        val cap = profile.backpackCapacity.coerceIn(BASE_BACKPACK_CAPACITY, MAX_BACKPACK_CAPACITY)
+        if (targetSlotIndex !in 0 until cap) {
+            return Result.failure(IllegalArgumentException("جایگاه قفل است"))
+        }
+        val slotted = slottedSetFor(profile)
+        if (slotted.contains(itemId)) {
+            return Result.failure(IllegalStateException("آیتم در پنل شخصیت است"))
+        }
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val srcIdx = currentInv.indexOfFirst { it.itemId == itemId && it.quantity > 0L }
+        if (srcIdx < 0) return Result.failure(IllegalStateException("آیتم یافت نشد"))
+
+        val srcOldSlot = currentInv[srcIdx].slotIndex
+        if (srcOldSlot == targetSlotIndex) return Result.success(Unit)
+
+        val dstIdx = currentInv.indexOfFirst {
+            it.quantity > 0L && !slotted.contains(it.itemId) && it.slotIndex == targetSlotIndex
+        }
+        if (dstIdx >= 0) {
+            val swapSlot = if (srcOldSlot >= 0) srcOldSlot else findLowestFreeSlot(currentInv, slotted, excludeItemId = currentInv[dstIdx].itemId)
+            currentInv[dstIdx] = currentInv[dstIdx].copy(slotIndex = swapSlot)
+        }
+        currentInv[srcIdx] = currentInv[srcIdx].copy(slotIndex = targetSlotIndex)
+        writeLocalInventory(currentInv)
+        return Result.success(Unit)
+    }
+
+    suspend fun awardLootItemToSlot(
+        itemId: String,
+        qty: Long,
+        xpGain: Long,
+        targetBackpackSlot: Int? = null,
+    ): Result<GatherAwardResult> {
+        if (qty <= 0L) return awardGatherAndXp(emptyMap(), xpGain)
+        val profile = localProfileFlow.value
+        val slotted = slottedSetFor(profile)
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val existingIdx = currentInv.indexOfFirst { it.itemId == itemId }
+        if (existingIdx >= 0) {
+            val existing = currentInv[existingIdx]
+            val slot = if (existing.slotIndex >= 0 || slotted.contains(itemId)) {
+                existing.slotIndex
+            } else {
+                targetBackpackSlot?.takeIf { s ->
+                    s in 0 until profile.backpackCapacity &&
+                        currentInv.none { it.quantity > 0L && !slotted.contains(it.itemId) && it.slotIndex == s }
+                } ?: findLowestFreeSlot(currentInv, slotted, excludeItemId = itemId)
+            }
+            currentInv[existingIdx] = existing.copy(
+                quantity = (existing.quantity + qty).coerceIn(0L, 99999L),
+                slotIndex = slot,
+            )
+        } else {
+            val slot = targetBackpackSlot?.takeIf { s ->
+                s in 0 until profile.backpackCapacity &&
+                    currentInv.none { it.quantity > 0L && !slotted.contains(it.itemId) && it.slotIndex == s }
+            } ?: findLowestFreeSlot(currentInv, slotted)
+            val def = GameItemCatalog.getItem(itemId)
+            currentInv.add(
+                InventoryEntryDoc(
+                    id = itemId,
+                    itemId = itemId,
+                    quantity = qty.coerceIn(1L, 99999L),
+                    durability = def?.maxDurability?.takeIf { it > 0L } ?: 100L,
+                    slotIndex = slot,
+                )
+            )
+        }
+        writeLocalInventory(currentInv)
+        return awardGatherAndXp(itemDeltas = emptyMap(), xpGain = xpGain)
+    }
+
+    suspend fun expandBackpackCapacity(): Result<Int> {
+        val profile = localProfileFlow.value
+        val spec = nextBackpackUpgradeSpec(profile.backpackCapacity)
+            ?: return Result.failure(IllegalStateException("ظرفیت کوله‌پشتی در حداکثر است"))
+        if (profile.coins < spec.coinCost) {
+            return Result.failure(IllegalStateException("به ${spec.coinCost} سکه نیاز است"))
+        }
+        val currentInv = localInventoryFlow.value.toMutableList()
+        for ((reqId, reqQty) in spec.itemCosts) {
+            val owned = currentInv.firstOrNull { it.itemId == reqId }?.quantity ?: 0L
+            if (owned < reqQty) {
+                return Result.failure(IllegalStateException("${GameItemCatalog.titleOf(reqId)} کافی نیست"))
+            }
+        }
+        spec.itemCosts.forEach { (reqId, reqQty) ->
+            val idx = currentInv.indexOfFirst { it.itemId == reqId }
+            if (idx >= 0) {
+                val left = (currentInv[idx].quantity - reqQty).coerceAtLeast(0L)
+                if (left <= 0L) currentInv.removeAt(idx)
+                else currentInv[idx] = currentInv[idx].copy(quantity = left)
+            }
+        }
+        writeLocalInventory(currentInv)
         writeLocalProfile(
-            prev.copy(
-                slottedToolIds = nextTools,
-                slottedWeaponSlots = nextWeapons,
-                equippedToolId = nextEqTool,
-                equippedWeaponId = nextEqWeapon,
+            profile.copy(
+                coins = profile.coins - spec.coinCost,
+                backpackCapacity = spec.toCapacity,
             )
         )
-        return Result.success(Unit)
+        return Result.success(spec.toCapacity)
     }
 
     suspend fun repairWorkshop(): Result<GatherAwardResult> {

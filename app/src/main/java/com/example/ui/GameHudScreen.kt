@@ -654,7 +654,7 @@ fun GameHudScreen(
                         .background(ObsidianForest.copy(alpha = 0.80f))
                         .clickable { viewModel.dismissInventory() }
                         .safeDrawingPadding()
-                        .padding(10.dp),
+                        .padding(4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -670,16 +670,19 @@ fun GameHudScreen(
                             onSlotEquipment = { itemId, targetWeaponSlot ->
                                 viewModel.slotEquipmentItem(itemId, targetWeaponSlot)
                             },
-                            onUnslotEquipment = { itemId ->
-                                viewModel.unslotEquipmentItem(itemId)
+                            onUnslotEquipment = { itemId, targetBackpackSlot ->
+                                viewModel.unslotEquipmentItem(itemId, targetBackpackSlot)
                             },
-                            onLootOneItem = { itemId, takeAllStack ->
-                                viewModel.lootCarcassItem(itemId, takeAllStack)
+                            onMoveBackpackItem = { itemId, targetSlotIndex ->
+                                viewModel.moveBackpackItem(itemId, targetSlotIndex)
+                            },
+                            onExpandCapacity = { viewModel.expandBackpackCapacity() },
+                            onLootOneItem = { itemId, takeAllStack, targetBackpackSlot ->
+                                viewModel.lootCarcassItem(itemId, takeAllStack, targetBackpackSlot)
                             },
                             onLootAll = { viewModel.lootAllCarcass() },
                             onDeployTrap = { viewModel.deployRopeTrap() },
                             onDropOne = { itemId -> viewModel.dropOneItem(itemId) },
-                            onOpenHandCraft = { viewModel.openWorkshop(handCraftOnly = true) },
                             onBlockedLootDrop = {
                                 viewModel.postHudFeedback("انتقال از کوله‌پشتی به لاشه ممکن نیست!")
                             },
@@ -702,7 +705,7 @@ fun GameHudScreen(
                         .background(ObsidianForest.copy(alpha = 0.80f))
                         .clickable { viewModel.dismissWorkshop() }
                         .safeDrawingPadding()
-                        .padding(10.dp),
+                        .padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -715,7 +718,6 @@ fun GameHudScreen(
                             profile = profile,
                             inventory = inventory,
                             handCraftOnly = workshopHandCraftOnly,
-                            feedbackMessage = hud.feedbackMessage,
                             onCraftRecipe = { recipe -> viewModel.craftRecipe(recipe) },
                             onRepairWorkshop = { viewModel.repairWorkshop() },
                             onRepairTool = { itemId -> viewModel.repairTool(itemId) },
@@ -727,7 +729,7 @@ fun GameHudScreen(
         }
 
         AnimatedVisibility(
-            visible = hud.feedbackMessage != null && !showWorkshopModal,
+            visible = hud.feedbackMessage != null,
             enter = fadeIn() + scaleIn(initialScale = 0.94f),
             exit = fadeOut() + scaleOut(targetScale = 0.94f),
             modifier = Modifier

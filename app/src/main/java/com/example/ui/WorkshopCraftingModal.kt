@@ -1,10 +1,12 @@
 package com.example.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,24 +14,38 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -39,13 +55,11 @@ import com.example.game.CraftingRecipeDef
 import com.example.game.CraftingStation
 import com.example.game.GameItemCatalog
 import com.example.game.ItemCategory
-import com.example.ui.components.GameImageMedallion
-import com.example.ui.components.GameImageRowPlate
-import com.example.ui.components.GameInventorySlotTile
+import com.example.ui.components.GameBuildMenuWindowFrame
+import com.example.ui.components.GameDarkBronzeSlotTile
+import com.example.ui.components.GamePaintedInsetPlate
 import com.example.ui.components.GamePaintedTabPlate
-import com.example.ui.components.GamePaintedTrackBar
 import com.example.ui.components.GameTexturedButton
-import com.example.ui.components.GameWorkshopWindowFrame
 import com.example.ui.components.ItemArtIcon
 import com.example.ui.components.TexturedButtonStyle
 import com.example.ui.theme.CopperBright
@@ -53,29 +67,56 @@ import com.example.ui.theme.CyanEnergy
 import com.example.ui.theme.EmeraldGlow
 import com.example.ui.theme.HealthCrimson
 import com.example.ui.theme.IvoryCream
+import com.example.ui.theme.ObsidianForest
 import com.example.ui.theme.OilGold
 import com.example.ui.theme.TextSecondary
 
-private enum class WorkshopTab(val titleFa: String) {
-    ALL("همه"),
-    TOOLS("ابزارها"),
-    MATERIALS_WEAPONS("فرآوری و سلاح"),
-    REPAIR("تعمیر ابزار"),
+private enum class BuildCategoryTab(
+    val titleFa: String,
+    val iconId: String,
+) {
+    ALL("همه", "TAB_ALL"),
+    TOOLS("ابزارها", "stone_axe"),
+    WEAPONS("سلاح و تله", "stone_spear"),
+    RESOURCES("منابع", "TAB_RESOURCES"),
+    REPAIR("تعمیر", "TAB_REPAIR"),
+}
+
+private sealed interface BuildMenuEntry {
+    val key: String
+    val iconId: String
+    val qtyBadge: Long
+
+    data object WorkshopRepair : BuildMenuEntry {
+        override val key: String = "REPAIR_WORKSHOP"
+        override val iconId: String = "WORKSHOP_TOOLS"
+        override val qtyBadge: Long = 1L
+    }
+
+    data class Recipe(val recipe: CraftingRecipeDef) : BuildMenuEntry {
+        override val key: String = recipe.recipeId
+        override val iconId: String = recipe.outputItemId
+        override val qtyBadge: Long = recipe.outputQty
+    }
+
+    data class ToolRepair(val entry: InventoryEntryDoc) : BuildMenuEntry {
+        override val key: String = "REPAIR_${entry.itemId}"
+        override val iconId: String = entry.itemId
+        override val qtyBadge: Long = 1L
+    }
 }
 
 /**
- * Step 2-1 Workshop & Hand-Crafting Console backed 100% by painted RPG assets:
- * - Frame: Carved Mossy Stone & Copper Workbench (`ui_panel_workshop`)
- * - Tabs & Requirement Plates: Sculpted Stone/Copper Plaques (`ui_panel_prologue_subtitle`, `ui_panel_row`)
- * - Icon Sockets: Sculpted Bronze Tiles (`ui_inventory_slot`)
- * - Buttons: Compact 48dp Textured Emerald/Copper Plaques (`GameTexturedButton`)
+ * Polished Westland Survival / HUD_Build_Menu Build & Workshop Crafting Console:
+ * - Clean circular emblem, sculpted title plaque, diamond close socket
+ * - Left cavity: Crisp 3-slice category sidebar + 3-column dark-bronze grid w/ ready dots + gold scroll track
+ * - Right cavity: Radial-glow item showcase, crisp title & meta, sleek inset resource rows, and 48dp Build/Repair CTA
  */
 @Composable
 fun WorkshopCraftingModal(
     profile: PlayerProfileDoc,
     inventory: List<InventoryEntryDoc>,
     handCraftOnly: Boolean,
-    feedbackMessage: String?,
     onCraftRecipe: (CraftingRecipeDef) -> Unit,
     onRepairWorkshop: () -> Unit,
     onRepairTool: (String) -> Unit,
@@ -83,32 +124,6 @@ fun WorkshopCraftingModal(
 ) {
     val invQtyMap = remember(inventory) {
         inventory.associate { it.itemId to it.quantity }
-    }
-    var viewHandCraftMode by remember(handCraftOnly) { mutableStateOf(handCraftOnly) }
-    var activeTab by remember { mutableStateOf(WorkshopTab.ALL) }
-
-    val availableRecipes = remember(profile.workshopRepaired, viewHandCraftMode, activeTab) {
-        val stationAllowed = if (profile.workshopRepaired && !viewHandCraftMode) {
-            GameItemCatalog.recipes
-        } else {
-            GameItemCatalog.recipes.filter { it.station == CraftingStation.HAND }
-        }
-        when (activeTab) {
-            WorkshopTab.ALL -> stationAllowed
-            WorkshopTab.TOOLS -> stationAllowed.filter {
-                GameItemCatalog.getItem(it.outputItemId)?.category == ItemCategory.TOOL
-            }
-            WorkshopTab.MATERIALS_WEAPONS -> stationAllowed.filter {
-                val cat = GameItemCatalog.getItem(it.outputItemId)?.category
-                cat == ItemCategory.RESOURCE || cat == ItemCategory.WEAPON
-            }
-            WorkshopTab.REPAIR -> emptyList()
-        }
-    }
-
-    var selectedRecipeId by remember { mutableStateOf(availableRecipes.firstOrNull()?.recipeId) }
-    val selectedRecipe = remember(availableRecipes, selectedRecipeId) {
-        availableRecipes.firstOrNull { it.recipeId == selectedRecipeId } ?: availableRecipes.firstOrNull()
     }
 
     val repairableItems = remember(inventory) {
@@ -118,543 +133,544 @@ fun WorkshopCraftingModal(
         }
     }
 
-    GameWorkshopWindowFrame(
-        modifier = Modifier
-            .fillMaxHeight(0.92f)
-            .widthIn(max = 820.dp)
-            .testTag("workshop_crafting_modal"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            // Header Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ItemArtIcon(
-                        itemId = "WORKSHOP_TOOLS",
-                        contentDescription = "ابزار کارگاه",
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Text(
-                        text = when {
-                            !profile.workshopRepaired && !viewHandCraftMode -> "کارگاه ویران باستانی"
-                            viewHandCraftMode -> "ساخت دستی ابزارها"
-                            else -> "کارگاه ساخت‌وساز پیکسل"
-                        },
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
-                        color = CopperBright,
-                        maxLines = 1,
-                    )
+    var activeCategory by remember(handCraftOnly) {
+        mutableStateOf(
+            if (!profile.workshopRepaired && !handCraftOnly) BuildCategoryTab.REPAIR
+            else BuildCategoryTab.ALL
+        )
+    }
+
+    val visibleEntries = remember(profile.workshopRepaired, handCraftOnly, activeCategory, repairableItems) {
+        val allRecipes = if (handCraftOnly) {
+            GameItemCatalog.recipes.filter { it.station == CraftingStation.HAND }
+        } else {
+            GameItemCatalog.recipes
+        }
+
+        val list = mutableListOf<BuildMenuEntry>()
+        when (activeCategory) {
+            BuildCategoryTab.ALL -> {
+                if (!profile.workshopRepaired && !handCraftOnly) {
+                    list.add(BuildMenuEntry.WorkshopRepair)
                 }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (feedbackMessage != null) {
-                        Text(
-                            text = feedbackMessage,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                            color = EmeraldGlow,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    if (!profile.workshopRepaired) {
-                        GamePaintedTabPlate(
-                            selected = true,
-                            onClick = { viewHandCraftMode = !viewHandCraftMode },
-                            modifier = Modifier
-                                .width(116.dp)
-                                .height(30.dp),
-                        ) {
-                            Text(
-                                text = if (viewHandCraftMode) "تعمیر کارگاه" else "ساخت دستی",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                fontWeight = FontWeight.Bold,
-                                color = CyanEnergy,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-
-                    GameImageMedallion(
-                        drawableRes = R.drawable.ui_hud_medallion_close,
-                        contentDescription = "بستن کارگاه",
-                        size = 38.dp,
-                        onTap = onClose,
-                        modifier = Modifier.testTag("workshop_close_button"),
-                    )
+                allRecipes.forEach { list.add(BuildMenuEntry.Recipe(it)) }
+                if (profile.workshopRepaired && !handCraftOnly) {
+                    repairableItems.forEach { list.add(BuildMenuEntry.ToolRepair(it)) }
                 }
             }
+            BuildCategoryTab.TOOLS -> {
+                allRecipes.filter {
+                    GameItemCatalog.getItem(it.outputItemId)?.category == ItemCategory.TOOL
+                }.forEach { list.add(BuildMenuEntry.Recipe(it)) }
+            }
+            BuildCategoryTab.WEAPONS -> {
+                allRecipes.filter { r ->
+                    val cat = GameItemCatalog.getItem(r.outputItemId)?.category
+                    cat == ItemCategory.WEAPON || r.outputItemId == "rope_trap"
+                }.forEach { list.add(BuildMenuEntry.Recipe(it)) }
+            }
+            BuildCategoryTab.RESOURCES -> {
+                allRecipes.filter { r ->
+                    val cat = GameItemCatalog.getItem(r.outputItemId)?.category
+                    cat == ItemCategory.RESOURCE && r.outputItemId != "rope_trap"
+                }.forEach { list.add(BuildMenuEntry.Recipe(it)) }
+            }
+            BuildCategoryTab.REPAIR -> {
+                if (!profile.workshopRepaired) {
+                    list.add(BuildMenuEntry.WorkshopRepair)
+                }
+                if (profile.workshopRepaired) {
+                    repairableItems.forEach { list.add(BuildMenuEntry.ToolRepair(it)) }
+                }
+            }
+        }
+        list
+    }
 
-            if (!profile.workshopRepaired && !viewHandCraftMode) {
-                // RUINED WORKSHOP REPAIR VIEW
-                val repairCost = GameItemCatalog.workshopRepairCost
-                val canRepairWorkshop = repairCost.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
+    var selectedEntryKey by remember(profile.workshopRepaired, handCraftOnly) {
+        mutableStateOf(
+            if (!profile.workshopRepaired && !handCraftOnly) BuildMenuEntry.WorkshopRepair.key
+            else GameItemCatalog.recipes.firstOrNull()?.recipeId
+        )
+    }
+    val selectedEntry = remember(visibleEntries, selectedEntryKey) {
+        visibleEntries.firstOrNull { it.key == selectedEntryKey } ?: visibleEntries.firstOrNull()
+    }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+    val gridState = rememberLazyGridState()
+    val scrollFraction by remember(visibleEntries) {
+        derivedStateOf {
+            val totalRows = ((visibleEntries.size + 2) / 3).coerceAtLeast(1)
+            if (totalRows <= 3) 0f
+            else {
+                val firstRow = gridState.firstVisibleItemIndex / 3
+                (firstRow.toFloat() / (totalRows - 3).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    fun isEntryReady(entry: BuildMenuEntry): Boolean = when (entry) {
+        is BuildMenuEntry.WorkshopRepair ->
+            !profile.workshopRepaired && GameItemCatalog.workshopRepairCost.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
+        is BuildMenuEntry.Recipe -> {
+            val unlocked = entry.recipe.station == CraftingStation.HAND || profile.workshopRepaired
+            unlocked && entry.recipe.ingredients.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
+        }
+        is BuildMenuEntry.ToolRepair ->
+            profile.workshopRepaired && GameItemCatalog.stoneToolRepairCost.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
+    }
+
+    fun isEntryLocked(entry: BuildMenuEntry): Boolean = when (entry) {
+        is BuildMenuEntry.Recipe -> entry.recipe.station == CraftingStation.WORKSHOP && !profile.workshopRepaired
+        is BuildMenuEntry.ToolRepair -> !profile.workshopRepaired
+        is BuildMenuEntry.WorkshopRepair -> false
+    }
+
+    GameBuildMenuWindowFrame(
+        titleFa = if (handCraftOnly) "ساخت دستی" else "ساخت‌وساز و کارگاه",
+        onClose = onClose,
+        modifier = Modifier
+            .fillMaxHeight(0.95f)
+            .fillMaxWidth(0.96f)
+            .testTag("workshop_crafting_modal"),
+        badgeContent = {
+            ItemArtIcon(
+                itemId = "WORKSHOP_TOOLS",
+                contentDescription = "کارگاه ساخت‌وساز",
+                modifier = Modifier.fillMaxSize(0.56f),
+            )
+        },
+        leftMainContent = {
+            // Vertical Category Sidebar + 3-Col Grid + Gold Scroll Track
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                // 1. Vertical Category Sidebar (3-slice sculpted tabs)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Column(
                         modifier = Modifier
-                            .weight(0.46f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            GameInventorySlotTile(
-                                selected = true,
-                                modifier = Modifier.size(44.dp),
-                            ) {
-                                ItemArtIcon(
-                                    itemId = "WORKSHOP_TOOLS",
-                                    contentDescription = "میز کار باستانی",
-                                    modifier = Modifier.fillMaxSize(0.76f),
-                                )
-                            }
-                            Text(
-                                text = "راه‌اندازی میز کار باستانی",
-                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.5.sp),
-                                color = CyanEnergy,
-                            )
-                        }
-                        Text(
-                            text = "این کارگاه قدیمی بر اثر فرود آسیب دیده است. با تعمیر آن می‌توانید تخته چوب و نیزه سنگی بسازید و ابزارهای آسیب‌دیده را تعمیر کنید.",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 16.sp),
-                            color = IvoryCream.copy(alpha = 0.92f),
-                        )
-                        Text(
-                            text = "نکته: ریسمان و ابزارهای اولیه از دکمه‌ی «ساخت دستی» در دسترس‌اند.",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                            color = OilGold,
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(0.54f)
+                            .weight(0.32f)
                             .fillMaxHeight(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = "مواد لازم برای تعمیر کارگاه:",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
-                                color = CopperBright,
-                            )
-                            repairCost.forEach { (itemId, reqQty) ->
-                                val owned = invQtyMap[itemId] ?: 0L
-                                val ok = owned >= reqQty
-                                GamePaintedTabPlate(
-                                    selected = ok,
-                                    onClick = {},
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(29.dp),
+                        BuildCategoryTab.entries.forEach { tab ->
+                            val selected = activeCategory == tab
+                            GamePaintedTabPlate(
+                                selected = selected,
+                                accentAmber = true,
+                                onClick = {
+                                    activeCategory = tab
+                                    selectedEntryKey = null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .testTag("build_tab_${tab.name}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxSize(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            ItemArtIcon(
-                                                itemId = itemId,
-                                                contentDescription = GameItemCatalog.titleOf(itemId),
-                                                modifier = Modifier.size(17.dp),
-                                            )
-                                            Text(
-                                                text = GameItemCatalog.titleOf(itemId),
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                                color = IvoryCream,
-                                            )
-                                        }
-                                        Text(
-                                            text = "$owned از $reqQty",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (ok) EmeraldGlow else HealthCrimson,
-                                        )
-                                    }
+                                    ItemArtIcon(
+                                        itemId = tab.iconId,
+                                        contentDescription = tab.titleFa,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = tab.titleFa,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.2.sp),
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                        color = if (selected) IvoryCream else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
-
-                        GameTexturedButton(
-                            onClick = onRepairWorkshop,
-                            style = TexturedButtonStyle.EMERALD,
-                            enabled = canRepairWorkshop,
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("workshop_repair_button"),
-                        ) {
-                            Text(
-                                text = if (canRepairWorkshop) "تعمیر (+۳۵ XP)" else "مواد ناقص است",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                            )
-                        }
                     }
                 }
-            } else {
-                // CRAFTING + REPAIR CONSOLE
+
+                // 2. 3-Column Dark Bronze Grid + Painted Scrollbar Track
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(26.dp),
+                        .weight(0.68f)
+                        .fillMaxHeight(),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    val tabs = if (profile.workshopRepaired && !viewHandCraftMode) {
-                        WorkshopTab.entries
+                    if (visibleEntries.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = if (activeCategory == BuildCategoryTab.REPAIR && profile.workshopRepaired) {
+                                        "همه‌ی ابزارها سالم هستند"
+                                    } else {
+                                        "موردی در این بخش نیست"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.5.sp),
+                                    color = TextSecondary,
+                                )
+                            }
+                        }
                     } else {
-                        listOf(WorkshopTab.ALL, WorkshopTab.TOOLS, WorkshopTab.MATERIALS_WEAPONS)
-                    }
-                    tabs.forEach { tab ->
-                        val selected = activeTab == tab
-                        GamePaintedTabPlate(
-                            selected = selected,
-                            onClick = { activeTab = tab },
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            state = gridState,
+                            contentPadding = PaddingValues(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
                         ) {
-                            Text(
-                                text = tab.titleFa,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) IvoryCream else TextSecondary,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
+                            items(visibleEntries, key = { it.key }) { item ->
+                                val isSelected = selectedEntry?.key == item.key
+                                val locked = isEntryLocked(item)
+                                val ready = isEntryReady(item)
 
-                if (activeTab == WorkshopTab.REPAIR) {
-                    val flintOwned = invQtyMap["flint"] ?: 0L
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "تعمیر ابزارها و سلاح‌های آسیب‌دیده (هزینه: ۱ چخماق)",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = CopperBright,
-                            )
-                            Text(
-                                text = "چخماق موجود: $flintOwned",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = CyanEnergy,
-                            )
-                        }
-
-                        if (repairableItems.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "همه‌ی ابزارها و سلاح‌های شما در سلامت کامل (۶۰ از ۶۰) هستند.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                )
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                items(repairableItems, key = { it.itemId }) { entry ->
-                                    val def = GameItemCatalog.getItem(entry.itemId) ?: return@items
-                                    val durCol = durabilityColor(entry.durability, def.maxDurability)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        GameImageRowPlate(
-                                            modifier = Modifier.weight(1f),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxSize(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    ItemArtIcon(
-                                                        itemId = entry.itemId,
-                                                        contentDescription = def.titleFa,
-                                                        modifier = Modifier.size(22.dp),
-                                                    )
-                                                    Text(
-                                                        text = def.titleFa,
-                                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
-                                                        color = IvoryCream,
-                                                    )
-                                                }
-                                                Column(
-                                                    horizontalAlignment = Alignment.End,
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "${entry.durability} از ${def.maxDurability}",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                        color = durCol,
-                                                    )
-                                                    GamePaintedTrackBar(
-                                                        fraction = entry.durability.toFloat() / def.maxDurability,
-                                                        fillColor = durCol,
-                                                        modifier = Modifier
-                                                            .width(72.dp)
-                                                            .height(5.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        GameTexturedButton(
-                                            onClick = { onRepairTool(entry.itemId) },
-                                            style = TexturedButtonStyle.EMERALD,
-                                            enabled = flintOwned >= 1L,
+                                GameDarkBronzeSlotTile(
+                                    selected = isSelected,
+                                    equipped = ready && !isSelected,
+                                    dimmed = locked || (!ready && !isSelected),
+                                    onClick = { selectedEntryKey = item.key },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .testTag("build_tile_${item.key}"),
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        ItemArtIcon(
+                                            itemId = item.iconId,
+                                            contentDescription = item.key,
                                             modifier = Modifier
-                                                .height(48.dp)
-                                                .testTag("repair_tool_${entry.itemId}"),
-                                        ) {
+                                                .fillMaxSize(0.74f)
+                                                .align(Alignment.Center),
+                                        )
+                                        if (ready && !locked) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .align(Alignment.TopEnd)
+                                                    .drawBehind {
+                                                        drawCircle(
+                                                            color = EmeraldGlow.copy(alpha = 0.40f),
+                                                            radius = size.minDimension * 0.72f,
+                                                        )
+                                                        drawCircle(
+                                                            color = EmeraldGlow,
+                                                            radius = size.minDimension * 0.42f,
+                                                        )
+                                                    },
+                                            )
+                                        }
+                                        if (locked) {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.ui_icon_lock),
+                                                contentDescription = "نیاز به تعمیر کارگاه",
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .align(Alignment.TopStart),
+                                            )
+                                        }
+                                        if (item.qtyBadge > 1L) {
                                             Text(
-                                                text = if (flintOwned >= 1L) "تعمیر" else "کمبود",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
+                                                text = "×${item.qtyBadge}",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 8.2.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    shadow = Shadow(ObsidianForest, Offset(0f, 1f), 2f),
+                                                ),
+                                                color = IvoryCream,
+                                                modifier = Modifier.align(Alignment.BottomEnd),
                                             )
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+
+                    // Slim Gold Vertical Scrollbar Track
+                    val hasScroll = ((visibleEntries.size + 2) / 3) > 3
+                    Box(
+                        modifier = Modifier
+                            .width(7.dp)
+                            .fillMaxHeight()
+                            .padding(vertical = 4.dp)
+                            .drawBehind {
+                                drawRoundRect(
+                                    color = Color(0xFF0E1418).copy(alpha = 0.85f),
+                                    cornerRadius = CornerRadius(4f, 4f),
+                                )
+                                val thumbH = if (hasScroll) (size.height * 0.38f) else size.height
+                                val maxY = (size.height - thumbH).coerceAtLeast(0f)
+                                val thumbY = maxY * scrollFraction
+                                drawRoundRect(
+                                    brush = Brush.verticalGradient(listOf(OilGold, CopperBright)),
+                                    topLeft = Offset(1f, thumbY),
+                                    size = Size(size.width - 2f, thumbH),
+                                    cornerRadius = CornerRadius(4f, 4f),
+                                )
+                            },
+                    )
+                }
+            }
+        },
+        rightDetailContent = {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                val entry = selectedEntry
+                if (entry == null) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "یک مورد را انتخاب کنید",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                        )
                     }
                 } else {
-                    // 2-Column Recipe List (Sculpted Row Plates) + Selected Recipe Details & Compact Craft Button
+                    DetailInspectorColumn(
+                        entry = entry,
+                        profile = profile,
+                        invQtyMap = invQtyMap,
+                        onCraftRecipe = onCraftRecipe,
+                        onRepairWorkshop = onRepairWorkshop,
+                        onRepairTool = onRepairTool,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun DetailInspectorColumn(
+    entry: BuildMenuEntry,
+    profile: PlayerProfileDoc,
+    invQtyMap: Map<String, Long>,
+    onCraftRecipe: (CraftingRecipeDef) -> Unit,
+    onRepairWorkshop: () -> Unit,
+    onRepairTool: (String) -> Unit,
+) {
+    val title: String
+    val metaLine: String
+    val description: String
+    val costs: Map<String, Long>
+    val ctaText: String
+    val ctaEnabled: Boolean
+    val ctaStyle: TexturedButtonStyle
+    val ctaTag: String
+    val onCtaClick: () -> Unit
+
+    when (entry) {
+        is BuildMenuEntry.WorkshopRepair -> {
+            val canRepair = GameItemCatalog.workshopRepairCost.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
+            title = "تعمیر کارگاه باستانی"
+            metaLine = "آزادسازی تخته و نیزه • +۳۵ XP"
+            description = "با تعمیر میز کار، ساخت تخته چوب، نیزه سنگی و تعمیر ابزارها باز می‌شود."
+            costs = GameItemCatalog.workshopRepairCost
+            ctaText = if (canRepair) "تعمیر کارگاه" else "مواد ناقص"
+            ctaEnabled = canRepair
+            ctaStyle = TexturedButtonStyle.EMERALD
+            ctaTag = "workshop_repair_button"
+            onCtaClick = onRepairWorkshop
+        }
+        is BuildMenuEntry.Recipe -> {
+            val recipe = entry.recipe
+            val def = GameItemCatalog.getItem(recipe.outputItemId)
+            val stationUnlocked = recipe.station == CraftingStation.HAND || profile.workshopRepaired
+            val hasMaterials = recipe.ingredients.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
+            title = buildString {
+                append(def?.titleFa ?: recipe.outputItemId)
+                if (recipe.outputQty > 1L) append(" ×${recipe.outputQty}")
+            }
+            metaLine = buildString {
+                append(recipe.station.titleFa)
+                append(" • +${recipe.xpReward} XP")
+                if (def?.hasDurability == true) append(" • دوام ${def.maxDurability}")
+            }
+            description = def?.descriptionFa ?: ""
+            costs = recipe.ingredients
+            ctaText = when {
+                !stationUnlocked -> "نیاز به کارگاه"
+                hasMaterials -> "ساخت"
+                else -> "مواد ناقص"
+            }
+            ctaEnabled = stationUnlocked && hasMaterials
+            ctaStyle = TexturedButtonStyle.COPPER
+            ctaTag = "workshop_craft_button"
+            onCtaClick = { onCraftRecipe(recipe) }
+        }
+        is BuildMenuEntry.ToolRepair -> {
+            val invEntry = entry.entry
+            val def = GameItemCatalog.getItem(invEntry.itemId)
+            val hasMaterials = GameItemCatalog.stoneToolRepairCost.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
+            title = "تعمیر ${def?.titleFa ?: invEntry.itemId}"
+            metaLine = "دوام: ${invEntry.durability} از ${def?.maxDurability ?: 60L}"
+            description = "بازیابی کامل استحکام ابزار یا سلاح با یک سنگ چخماق."
+            costs = GameItemCatalog.stoneToolRepairCost
+            ctaText = if (hasMaterials) "تعمیر" else "کمبود چخماق"
+            ctaEnabled = hasMaterials
+            ctaStyle = TexturedButtonStyle.EMERALD
+            ctaTag = "repair_tool_${invEntry.itemId}"
+            onCtaClick = { onRepairTool(invEntry.itemId) }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            // Uncluttered Showcase Icon over Soft Radial Glow (no heavy outer box)
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    OilGold.copy(alpha = 0.28f),
+                                    CyanEnergy.copy(alpha = 0.08f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                radius = size.minDimension * 0.52f,
+                            )
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                ItemArtIcon(
+                    itemId = entry.iconId,
+                    contentDescription = title,
+                    modifier = Modifier.fillMaxSize(0.84f),
+                )
+            }
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 11.5.sp,
+                    shadow = Shadow(ObsidianForest, Offset(0f, 1.5f), 2f),
+                ),
+                fontWeight = FontWeight.ExtraBold,
+                color = CopperBright,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+
+            Text(
+                text = metaLine,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.4.sp),
+                color = CyanEnergy,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 8.4.sp,
+                    lineHeight = 11.5.sp,
+                ),
+                color = IvoryCream.copy(alpha = 0.88f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text(
+                text = "مواد لازم:",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.6.sp),
+                fontWeight = FontWeight.Bold,
+                color = OilGold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+            )
+
+            costs.forEach { (reqId, reqQty) ->
+                val owned = invQtyMap[reqId] ?: 0L
+                val ok = owned >= reqQty
+                GamePaintedInsetPlate(
+                    dimmed = !ok,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp),
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(0.47f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            items(availableRecipes, key = { it.recipeId }) { recipe ->
-                                val outDef = GameItemCatalog.getItem(recipe.outputItemId)
-                                val canCraft = recipe.ingredients.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
-                                val isChosen = selectedRecipe?.recipeId == recipe.recipeId
-                                GameImageRowPlate(
-                                    dimmed = !canCraft && !isChosen,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { selectedRecipeId = recipe.recipeId }
-                                        .testTag("recipe_row_${recipe.recipeId}"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxSize(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            ItemArtIcon(
-                                                itemId = recipe.outputItemId,
-                                                contentDescription = outDef?.titleFa,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                            Column {
-                                                Text(
-                                                    text = "${outDef?.titleFa ?: recipe.outputItemId} ×${recipe.outputQty}",
-                                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp),
-                                                    fontWeight = if (isChosen) FontWeight.ExtraBold else FontWeight.Bold,
-                                                    color = if (isChosen) CyanEnergy else IvoryCream,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = recipe.ingredients.entries.joinToString(" • ") { (id, q) ->
-                                                        "${GameItemCatalog.titleOf(id)} ×$q"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                                    color = TextSecondary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = if (canCraft) "آماده" else "",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = EmeraldGlow,
-                                        )
-                                    }
-                                }
-                            }
+                            ItemArtIcon(
+                                itemId = reqId,
+                                contentDescription = GameItemCatalog.titleOf(reqId),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = GameItemCatalog.titleOf(reqId),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                color = IvoryCream,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-
-                        // Selected Recipe Details + Compact 48dp Craft Button
-                        Column(
-                            modifier = Modifier
-                                .weight(0.53f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            selectedRecipe?.let { recipe ->
-                                val outDef = GameItemCatalog.getItem(recipe.outputItemId)
-                                val canCraft = recipe.ingredients.all { (id, req) -> (invQtyMap[id] ?: 0L) >= req }
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f)
-                                        .verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        GameInventorySlotTile(
-                                            selected = true,
-                                            modifier = Modifier.size(44.dp),
-                                        ) {
-                                            ItemArtIcon(
-                                                itemId = recipe.outputItemId,
-                                                contentDescription = outDef?.titleFa,
-                                                modifier = Modifier.fillMaxSize(0.74f),
-                                            )
-                                        }
-                                        Column {
-                                            Text(
-                                                text = "${outDef?.titleFa ?: recipe.outputItemId} ×${recipe.outputQty}",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.5.sp),
-                                                color = CopperBright,
-                                            )
-                                            Text(
-                                                text = "${recipe.station.titleFa} • +${recipe.xpReward} XP" +
-                                                    if (outDef?.hasDurability == true) " • دوام ${outDef.maxDurability}" else "",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                color = CyanEnergy,
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = outDef?.descriptionFa ?: "",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.5.sp, lineHeight = 14.sp),
-                                        color = IvoryCream.copy(alpha = 0.88f),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        recipe.ingredients.forEach { (reqId, reqQty) ->
-                                            val owned = invQtyMap[reqId] ?: 0L
-                                            val ok = owned >= reqQty
-                                            GamePaintedTabPlate(
-                                                selected = ok,
-                                                onClick = {},
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(28.dp),
-                                            ) {
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    ItemArtIcon(
-                                                        itemId = reqId,
-                                                        contentDescription = GameItemCatalog.titleOf(reqId),
-                                                        modifier = Modifier.size(14.dp),
-                                                    )
-                                                    Text(
-                                                        text = "${GameItemCatalog.titleOf(reqId)}: $owned از $reqQty",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (ok) EmeraldGlow else HealthCrimson,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                GameTexturedButton(
-                                    onClick = { onCraftRecipe(recipe) },
-                                    style = TexturedButtonStyle.EMERALD,
-                                    enabled = canCraft,
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("workshop_craft_button"),
-                                ) {
-                                    Text(
-                                        text = if (canCraft) "ساخت" else "مواد ناکافی",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = "$owned / $reqQty",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (ok) EmeraldGlow else HealthCrimson,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
+        }
+
+        // Bottom Build / Repair CTA
+        GameTexturedButton(
+            onClick = onCtaClick,
+            style = ctaStyle,
+            enabled = ctaEnabled,
+            modifier = Modifier
+                .height(48.dp)
+                .testTag(ctaTag),
+        ) {
+            Text(
+                text = ctaText,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
         }
     }
 }

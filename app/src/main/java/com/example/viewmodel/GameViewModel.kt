@@ -430,9 +430,27 @@ class GameViewModel(
         }
     }
 
-    fun unslotEquipmentItem(itemId: String) {
+    fun unslotEquipmentItem(itemId: String, targetBackpackSlot: Int? = null) {
         viewModelScope.launch {
-            repository.unslotEquipmentItem(itemId)
+            repository.unslotEquipmentItem(itemId, targetBackpackSlot)
+        }
+    }
+
+    fun moveBackpackItem(itemId: String, targetSlotIndex: Int) {
+        viewModelScope.launch {
+            repository.moveBackpackItem(itemId, targetSlotIndex)
+        }
+    }
+
+    fun expandBackpackCapacity() {
+        viewModelScope.launch {
+            val res = repository.expandBackpackCapacity()
+            if (res.isSuccess) {
+                val nextCap = res.getOrNull() ?: GameRepository.BASE_BACKPACK_CAPACITY
+                postHudFeedback("ظرفیت کوله‌پشتی به $nextCap خانه افزایش یافت!")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "سکه یا مواد لازم کافی نیست")
+            }
         }
     }
 
@@ -440,7 +458,7 @@ class GameViewModel(
         slotEquipmentItem(itemId, targetWeaponSlot = null)
     }
 
-    fun lootCarcassItem(itemId: String, takeAllStack: Boolean) {
+    fun lootCarcassItem(itemId: String, takeAllStack: Boolean, targetBackpackSlot: Int? = null) {
         val session = _carcassLootSession.value ?: return
         val available = session.drops[itemId] ?: 0L
         if (available <= 0L) return
@@ -462,9 +480,11 @@ class GameViewModel(
 
         val clearedAll = nextDrops.isEmpty()
         viewModelScope.launch {
-            repository.awardGatherAndXp(
-                itemDeltas = mapOf(itemId to takeQty),
+            repository.awardLootItemToSlot(
+                itemId = itemId,
+                qty = takeQty,
                 xpGain = if (clearedAll) 18L else 0L,
+                targetBackpackSlot = targetBackpackSlot,
             )
             if (clearedAll) {
                 repository.consumeToolDurability("stone_sickle", 1L)

@@ -67,8 +67,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -813,8 +815,8 @@ fun GameInventorySlotTile(
 }
 
 /**
- * Character Panel sculpted stone/copper frame (`ui_panel_char_frame`, 651x893) with centered
- * top nameplate title and calibrated interior cavity.
+ * Character Panel sculpted stone/copper frame (`ui_panel_char_frame`, 651x893)
+ * with centered top nameplate title and calibrated interior cavity.
  */
 @Composable
 fun GameCharacterPanelFrame(
@@ -854,8 +856,8 @@ fun GameCharacterPanelFrame(
         }
         Box(
             modifier = Modifier
-                .offset(x = w * 0.140f, y = h * 0.218f)
-                .size(width = w * 0.720f, height = h * 0.670f)
+                .offset(x = w * 0.115f, y = h * 0.208f)
+                .size(width = w * 0.770f, height = h * 0.690f)
                 .clipToBounds(),
             content = content,
         )
@@ -863,8 +865,8 @@ fun GameCharacterPanelFrame(
 }
 
 /**
- * Backpack Panel sculpted copper/stone frame (`ui_panel_bag_frame`, 641x871) with centered top
- * nameplate title and calibrated interior cavity.
+ * Backpack Panel sculpted copper/stone frame (`ui_panel_bag_frame`, 641x871)
+ * with centered top nameplate title and calibrated interior cavity.
  */
 @Composable
 fun GameBackpackPanelFrame(
@@ -904,8 +906,8 @@ fun GameBackpackPanelFrame(
         }
         Box(
             modifier = Modifier
-                .offset(x = w * 0.130f, y = h * 0.158f)
-                .size(width = w * 0.740f, height = h * 0.740f)
+                .offset(x = w * 0.108f, y = h * 0.152f)
+                .size(width = w * 0.784f, height = h * 0.752f)
                 .clipToBounds(),
             content = content,
         )
@@ -954,10 +956,197 @@ fun GameLootPanelFrame(
         }
         Box(
             modifier = Modifier
-                .offset(x = w * 0.125f, y = h * 0.218f)
-                .size(width = w * 0.750f, height = h * 0.680f)
+                .offset(x = w * 0.105f, y = h * 0.212f)
+                .size(width = w * 0.790f, height = h * 0.692f)
                 .clipToBounds(),
             content = content,
+        )
+    }
+}
+
+/**
+ * Full-width 9-sliced Weathered Oak & Riveted Leather Survival Hub Window (`ui_panel_inventory`, 1280x673).
+ * Preserves sharp unstretched leather corner buckles at any landscape aspect ratio while giving maximum
+ * interior workspace (Westland Survival hub style).
+ */
+@Composable
+fun GameSurvivalHubWindowFrame(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    closeTestTag: String = "inventory_close_button",
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val frameBmp = ImageBitmap.imageResource(id = R.drawable.ui_panel_inventory)
+    val density = LocalDensity.current
+    val capDstPx = remember(density) { with(density) { 50.dp.toPx() } }
+
+    Box(
+        modifier = modifier.clickable(enabled = false) {},
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawNineSlice(
+                        bmp = frameBmp,
+                        capXSrc = 136,
+                        capYSrc = 116,
+                        capDstSizePx = capDstPx,
+                    )
+                }
+                .padding(horizontal = 28.dp, vertical = 22.dp)
+                .clipToBounds(),
+            content = content,
+        )
+
+        GameImageMedallion(
+            drawableRes = R.drawable.ui_hud_medallion_close,
+            contentDescription = "بستن",
+            size = 42.dp,
+            onTap = onClose,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 6.dp, y = (-6).dp)
+                .testTag(closeTestTag),
+        )
+    }
+}
+
+/**
+ * 9-sliced Sculpted Bronze & Slate Inset Plate (`ui_settings_slot`, 900x295) for inspector cards,
+ * capacity panels, and requirement strips without Material cards/borders.
+ */
+@Composable
+fun GamePaintedInsetPlate(
+    modifier: Modifier = Modifier,
+    dimmed: Boolean = false,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val plateBmp = ImageBitmap.imageResource(id = R.drawable.ui_settings_slot)
+    val density = LocalDensity.current
+    val capDstPx = remember(density) { with(density) { 14.dp.toPx() } }
+
+    Box(
+        modifier = modifier
+            .alpha(if (dimmed) 0.72f else 1f)
+            .drawBehind {
+                drawNineSlice(
+                    bmp = plateBmp,
+                    capXSrc = 46,
+                    capYSrc = 46,
+                    capDstSizePx = capDstPx,
+                )
+            }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
+}
+
+/**
+ * Bespoke Build & Crafting Menu Window (`ui_panel_build_menu`, 1333x695) with top-left circular crest,
+ * sculpted title plaque, top-right diamond close socket, left main grid cavity, and right detail cavity.
+ */
+@Composable
+fun GameBuildMenuWindowFrame(
+    titleFa: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    badgeContent: @Composable BoxScope.() -> Unit = {},
+    leftMainContent: @Composable BoxScope.() -> Unit,
+    rightDetailContent: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val closePressed by interactionSource.collectIsPressedAsState()
+    val closeScale by animateFloatAsState(
+        targetValue = if (closePressed) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 640f),
+        label = "build_close_scale",
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1333f / 695f)
+            .clickable(enabled = false) {},
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_build_menu),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Top-Left Circular Workshop Emblem
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.056f, y = h * 0.048f)
+                .size(width = w * 0.116f, height = h * 0.234f),
+            contentAlignment = Alignment.Center,
+            content = badgeContent,
+        )
+
+        // Header Title Plaque
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.200f, y = h * 0.095f)
+                .size(width = w * 0.330f, height = h * 0.125f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = titleFa,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = Shadow(ObsidianForest, Offset(0f, 1.5f), 3f),
+                ),
+                color = IvoryCream,
+                maxLines = 1,
+            )
+        }
+
+        // Top-Right Diamond Close Button Socket (min 48dp touch target)
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.840f, y = h * 0.058f)
+                .size(width = w * 0.104f, height = h * 0.214f)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .scale(closeScale)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClose,
+                )
+                .testTag("workshop_close_button"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ui_icon_close),
+                contentDescription = "بستن",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(0.42f),
+            )
+        }
+
+        // Left Main Cavity (Category Sidebar + 3-Col Grid)
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.088f, y = h * 0.278f)
+                .size(width = w * 0.500f, height = h * 0.602f)
+                .clipToBounds(),
+            content = leftMainContent,
+        )
+
+        // Right Detail Cavity (Preview + Info + Costs + Build CTA)
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.638f, y = h * 0.278f)
+                .size(width = w * 0.275f, height = h * 0.602f)
+                .clipToBounds(),
+            content = rightDetailContent,
         )
     }
 }
@@ -1037,19 +1226,31 @@ fun GameDarkBronzeSlotTile(
 }
 
 /**
- * Sculpted horizontal tab/pill plaque backed by `ui_panel_prologue_subtitle` (1252x257)
- * or `ui_panel_plaque` with zero Material boxes or borders.
+ * Three-slice sculpted horizontal tab/pill plaque backed by `ui_panel_prologue_subtitle` (1252x257)
+ * so metal corner rivets never stretch or squish at any aspect ratio.
  */
 @Composable
 fun GamePaintedTabPlate(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    accentAmber: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val colorFilter = remember(selected) {
-        if (selected) {
-            ColorFilter.colorMatrix(
+    val tabBmp = ImageBitmap.imageResource(id = R.drawable.ui_panel_prologue_subtitle)
+    val colorFilter = remember(selected, accentAmber) {
+        when {
+            selected && accentAmber -> ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.48f, 0f, 0f, 0f, 32f,
+                        0f, 1.18f, 0f, 0f, 12f,
+                        0f, 0f, 0.72f, 0f, -12f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+            selected -> ColorFilter.colorMatrix(
                 ColorMatrix(
                     floatArrayOf(
                         1.12f, 0f, 0f, 0f, 6f,
@@ -1059,31 +1260,24 @@ fun GamePaintedTabPlate(
                     )
                 )
             )
-        } else null
+            else -> null
+        }
     }
-    BoxWithConstraints(
+    Box(
         modifier = modifier
-            .alpha(if (selected) 1f else 0.72f)
-            .clickable(onClick = onClick),
+            .alpha(if (selected) 1f else 0.76f)
+            .drawBehind {
+                drawThreeSliceHorizontal(
+                    bmp = tabBmp,
+                    capSrcWidth = 64,
+                    colorFilter = colorFilter,
+                )
+            }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
-    ) {
-        val hPad = maxWidth * 0.08f
-        val vPad = maxHeight * 0.18f
-        Image(
-            painter = painterResource(id = R.drawable.ui_panel_prologue_subtitle),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            colorFilter = colorFilter,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = hPad, vertical = vPad),
-            contentAlignment = Alignment.Center,
-            content = content,
-        )
-    }
+        content = content,
+    )
 }
 
 /**
@@ -1411,6 +1605,7 @@ fun GameDustMotesLayer(
 private fun DrawScope.drawThreeSliceHorizontal(
     bmp: ImageBitmap,
     capSrcWidth: Int,
+    colorFilter: ColorFilter? = null,
 ) {
     val dstW = size.width.roundToInt().coerceAtLeast(4)
     val dstH = size.height.roundToInt().coerceAtLeast(4)
@@ -1422,7 +1617,50 @@ private fun DrawScope.drawThreeSliceHorizontal(
     val capDstW = (dstH * (capSrc.toFloat() / srcH)).roundToInt().coerceAtMost(dstW / 3)
     val midDstW = (dstW - capDstW * 2).coerceAtLeast(1)
 
-    drawImage(bmp, IntOffset(0, 0), IntSize(capSrc, srcH), IntOffset(0, 0), IntSize(capDstW, dstH))
-    drawImage(bmp, IntOffset(capSrc, 0), IntSize(midSrcW, srcH), IntOffset(capDstW, 0), IntSize(midDstW, dstH))
-    drawImage(bmp, IntOffset(srcW - capSrc, 0), IntSize(capSrc, srcH), IntOffset(capDstW + midDstW, 0), IntSize(dstW - capDstW - midDstW, dstH))
+    drawImage(bmp, IntOffset(0, 0), IntSize(capSrc, srcH), IntOffset(0, 0), IntSize(capDstW, dstH), colorFilter = colorFilter)
+    drawImage(bmp, IntOffset(capSrc, 0), IntSize(midSrcW, srcH), IntOffset(capDstW, 0), IntSize(midDstW, dstH), colorFilter = colorFilter)
+    drawImage(bmp, IntOffset(srcW - capSrc, 0), IntSize(capSrc, srcH), IntOffset(capDstW + midDstW, 0), IntSize(dstW - capDstW - midDstW, dstH), colorFilter = colorFilter)
+}
+
+private fun DrawScope.drawNineSlice(
+    bmp: ImageBitmap,
+    capXSrc: Int,
+    capYSrc: Int,
+    capDstSizePx: Float,
+) {
+    val dstW = size.width.roundToInt().coerceAtLeast(16)
+    val dstH = size.height.roundToInt().coerceAtLeast(16)
+    val srcW = bmp.width
+    val srcH = bmp.height
+    val cxSrc = capXSrc.coerceIn(1, srcW / 3)
+    val cySrc = capYSrc.coerceIn(1, srcH / 3)
+    val midSrcW = (srcW - cxSrc * 2).coerceAtLeast(1)
+    val midSrcH = (srcH - cySrc * 2).coerceAtLeast(1)
+
+    val cxDst = capDstSizePx.roundToInt().coerceIn(4, dstW / 3)
+    val cyDst = (capDstSizePx * (cySrc.toFloat() / cxSrc.toFloat())).roundToInt().coerceIn(4, dstH / 3)
+    val midDstW = (dstW - cxDst * 2).coerceAtLeast(1)
+    val midDstH = (dstH - cyDst * 2).coerceAtLeast(1)
+
+    val rxSrc = srcW - cxSrc
+    val bySrc = srcH - cySrc
+    val rxDst = cxDst + midDstW
+    val byDst = cyDst + midDstH
+    val rDstW = (dstW - rxDst).coerceAtLeast(1)
+    val bDstH = (dstH - byDst).coerceAtLeast(1)
+
+    // 4 Corners
+    drawImage(bmp, IntOffset(0, 0), IntSize(cxSrc, cySrc), IntOffset(0, 0), IntSize(cxDst, cyDst))
+    drawImage(bmp, IntOffset(rxSrc, 0), IntSize(cxSrc, cySrc), IntOffset(rxDst, 0), IntSize(rDstW, cyDst))
+    drawImage(bmp, IntOffset(0, bySrc), IntSize(cxSrc, cySrc), IntOffset(0, byDst), IntSize(cxDst, bDstH))
+    drawImage(bmp, IntOffset(rxSrc, bySrc), IntSize(cxSrc, cySrc), IntOffset(rxDst, byDst), IntSize(rDstW, bDstH))
+
+    // 4 Edges
+    drawImage(bmp, IntOffset(cxSrc, 0), IntSize(midSrcW, cySrc), IntOffset(cxDst, 0), IntSize(midDstW, cyDst))
+    drawImage(bmp, IntOffset(cxSrc, bySrc), IntSize(midSrcW, cySrc), IntOffset(cxDst, byDst), IntSize(midDstW, bDstH))
+    drawImage(bmp, IntOffset(0, cySrc), IntSize(cxSrc, midSrcH), IntOffset(0, cyDst), IntSize(cxDst, midDstH))
+    drawImage(bmp, IntOffset(rxSrc, cySrc), IntSize(cxSrc, midSrcH), IntOffset(rxDst, cyDst), IntSize(rDstW, midDstH))
+
+    // Center
+    drawImage(bmp, IntOffset(cxSrc, cySrc), IntSize(midSrcW, midSrcH), IntOffset(cxDst, cyDst), IntSize(midDstW, midDstH))
 }

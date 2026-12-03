@@ -28,6 +28,7 @@ data class PlayerProfileDoc(
     val equippedToolId: String = "",
     val slottedToolIds: List<String> = emptyList(),
     val slottedWeaponSlots: List<String> = listOf("wooden_club", "", ""),
+    val backpackCapacity: Int = 25,
     val prologueSeen: Boolean = false,
     val riverBridgeBuilt: Boolean = false,
     val repairedPortals: List<String> = listOf("FOREST"),
@@ -49,6 +50,7 @@ data class InventoryEntryDoc(
     val itemId: String = "",
     val quantity: Long = 0L,
     val durability: Long = 0L,
+    val slotIndex: Int = -1,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
