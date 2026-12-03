@@ -60,6 +60,8 @@ class GameRepository(
         private const val KEY_WORKSHOP_REPAIRED = "workshop_repaired"
         private const val KEY_EQUIPPED_WEAPON_ID = "equipped_weapon_id"
         private const val KEY_EQUIPPED_TOOL_ID = "equipped_tool_id"
+        private const val KEY_SLOTTED_TOOLS = "slotted_tool_ids"
+        private const val KEY_SLOTTED_WEAPONS = "slotted_weapon_slots"
         private const val KEY_STARTER_SEEDED = "starter_club_seeded"
         private const val KEY_PROLOGUE_SEEN = "prologue_seen"
         private const val KEY_BRIDGE_BUILT = "river_bridge_built"
@@ -142,6 +144,14 @@ class GameRepository(
         val portalsRaw = prefs.getString(KEY_PORTALS, "FOREST") ?: "FOREST"
         val logsRaw = prefs.getString(KEY_UNLOCKED_LOGS, "") ?: ""
         val questsRaw = prefs.getString(KEY_CLAIMED_QUESTS, "") ?: ""
+        val rawSlottedTools = prefs.getString(KEY_SLOTTED_TOOLS, "") ?: ""
+        val rawSlottedWeapons = prefs.getString(KEY_SLOTTED_WEAPONS, null)
+        val parsedSlottedWeapons = if (rawSlottedWeapons == null) {
+            listOf("wooden_club", "", "")
+        } else {
+            val parts = rawSlottedWeapons.split("|")
+            List(3) { idx -> parts.getOrNull(idx) ?: "" }
+        }
         return PlayerProfileDoc(
             id = LOCAL_USER_ID,
             userId = LOCAL_USER_ID,
@@ -160,6 +170,8 @@ class GameRepository(
             workshopRepaired = prefs.getBoolean(KEY_WORKSHOP_REPAIRED, false),
             equippedWeaponId = prefs.getString(KEY_EQUIPPED_WEAPON_ID, "wooden_club") ?: "wooden_club",
             equippedToolId = prefs.getString(KEY_EQUIPPED_TOOL_ID, "") ?: "",
+            slottedToolIds = rawSlottedTools.split(",").filter { it.isNotBlank() }.distinct(),
+            slottedWeaponSlots = parsedSlottedWeapons,
             prologueSeen = prefs.getBoolean(KEY_PROLOGUE_SEEN, false),
             riverBridgeBuilt = prefs.getBoolean(KEY_BRIDGE_BUILT, false),
             repairedPortals = portalsRaw.split(",").filter { it.isNotBlank() }.ifEmpty { listOf("FOREST") },
@@ -174,34 +186,41 @@ class GameRepository(
     }
 
     private fun writeLocalProfile(profile: PlayerProfileDoc) {
+        val paddedWeapons = List(3) { idx -> profile.slottedWeaponSlots.getOrNull(idx) ?: "" }
+        val normalizedProfile = profile.copy(
+            slottedToolIds = profile.slottedToolIds.distinct(),
+            slottedWeaponSlots = paddedWeapons,
+        )
         prefs.edit()
-            .putString(KEY_DISPLAY_NAME, profile.displayName)
-            .putLong(KEY_LEVEL, profile.level)
-            .putLong(KEY_XP, profile.xp)
-            .putFloat(KEY_HP, profile.hp.toFloat())
-            .putFloat(KEY_MAX_HP, profile.maxHp.toFloat())
-            .putFloat(KEY_ENERGY, profile.energy.toFloat())
-            .putFloat(KEY_MAX_ENERGY, profile.maxEnergy.toFloat())
-            .putFloat(KEY_OIL, profile.oil.toFloat())
-            .putLong(KEY_COINS, profile.coins)
-            .putString(KEY_BIOME, profile.currentBiome)
-            .putString(KEY_WEAPON, profile.activeWeapon)
-            .putBoolean(KEY_LAMP, profile.beltLampActive)
-            .putBoolean(KEY_WORKSHOP_REPAIRED, profile.workshopRepaired)
-            .putString(KEY_EQUIPPED_WEAPON_ID, profile.equippedWeaponId)
-            .putString(KEY_EQUIPPED_TOOL_ID, profile.equippedToolId)
-            .putBoolean(KEY_PROLOGUE_SEEN, profile.prologueSeen)
-            .putBoolean(KEY_BRIDGE_BUILT, profile.riverBridgeBuilt)
-            .putString(KEY_PORTALS, profile.repairedPortals.joinToString(","))
-            .putString(KEY_UNLOCKED_LOGS, profile.unlockedLogs.joinToString(","))
-            .putString(KEY_CLAIMED_QUESTS, profile.claimedQuests.joinToString(","))
-            .putLong(KEY_TRAPS_PLACED, profile.trapsPlacedCount)
-            .putLong(KEY_SMALL_PREY_HUNTED, profile.smallPreyHunted)
-            .putLong(KEY_PREDATORS_DEFEATED, profile.predatorsDefeated)
-            .putLong(KEY_CARCASSES_SKINNED, profile.carcassesSkinned)
-            .putLong(KEY_ARENA_CLEARED, profile.arenaLastClearedMs)
+            .putString(KEY_DISPLAY_NAME, normalizedProfile.displayName)
+            .putLong(KEY_LEVEL, normalizedProfile.level)
+            .putLong(KEY_XP, normalizedProfile.xp)
+            .putFloat(KEY_HP, normalizedProfile.hp.toFloat())
+            .putFloat(KEY_MAX_HP, normalizedProfile.maxHp.toFloat())
+            .putFloat(KEY_ENERGY, normalizedProfile.energy.toFloat())
+            .putFloat(KEY_MAX_ENERGY, normalizedProfile.maxEnergy.toFloat())
+            .putFloat(KEY_OIL, normalizedProfile.oil.toFloat())
+            .putLong(KEY_COINS, normalizedProfile.coins)
+            .putString(KEY_BIOME, normalizedProfile.currentBiome)
+            .putString(KEY_WEAPON, normalizedProfile.activeWeapon)
+            .putBoolean(KEY_LAMP, normalizedProfile.beltLampActive)
+            .putBoolean(KEY_WORKSHOP_REPAIRED, normalizedProfile.workshopRepaired)
+            .putString(KEY_EQUIPPED_WEAPON_ID, normalizedProfile.equippedWeaponId)
+            .putString(KEY_EQUIPPED_TOOL_ID, normalizedProfile.equippedToolId)
+            .putString(KEY_SLOTTED_TOOLS, normalizedProfile.slottedToolIds.joinToString(","))
+            .putString(KEY_SLOTTED_WEAPONS, paddedWeapons.joinToString("|"))
+            .putBoolean(KEY_PROLOGUE_SEEN, normalizedProfile.prologueSeen)
+            .putBoolean(KEY_BRIDGE_BUILT, normalizedProfile.riverBridgeBuilt)
+            .putString(KEY_PORTALS, normalizedProfile.repairedPortals.joinToString(","))
+            .putString(KEY_UNLOCKED_LOGS, normalizedProfile.unlockedLogs.joinToString(","))
+            .putString(KEY_CLAIMED_QUESTS, normalizedProfile.claimedQuests.joinToString(","))
+            .putLong(KEY_TRAPS_PLACED, normalizedProfile.trapsPlacedCount)
+            .putLong(KEY_SMALL_PREY_HUNTED, normalizedProfile.smallPreyHunted)
+            .putLong(KEY_PREDATORS_DEFEATED, normalizedProfile.predatorsDefeated)
+            .putLong(KEY_CARCASSES_SKINNED, normalizedProfile.carcassesSkinned)
+            .putLong(KEY_ARENA_CLEARED, normalizedProfile.arenaLastClearedMs)
             .apply()
-        localProfileFlow.value = profile
+        localProfileFlow.value = normalizedProfile
     }
 
     fun loadHapticsEnabled(): Boolean = prefs.getBoolean(KEY_HAPTICS, true)
@@ -689,19 +708,98 @@ class GameRepository(
         }
         writeLocalInventory(currentInv)
 
-        // Auto-equip first crafted Stone Tool into Slot 2 or Stone Spear into Slot 1 if better/empty
+        // Auto-slot newly crafted Stone Tool or Weapon into Character Panel if vacant
         val prevProfile = localProfileFlow.value
         var nextProfile = prevProfile
-        if (outDef != null && outDef.isTool && prevProfile.equippedToolId.isBlank()) {
-            nextProfile = nextProfile.copy(equippedToolId = outDef.id)
-        } else if (outDef?.id == "stone_spear") {
-            nextProfile = nextProfile.copy(equippedWeaponId = "stone_spear")
+        if (outDef != null && outDef.isTool) {
+            val nextTools = (prevProfile.slottedToolIds + outDef.id).distinct()
+            val eqTool = prevProfile.equippedToolId.ifBlank { outDef.id }
+            nextProfile = nextProfile.copy(
+                slottedToolIds = nextTools,
+                equippedToolId = eqTool,
+            )
+        } else if (outDef != null && outDef.isWeapon) {
+            val weapons = prevProfile.slottedWeaponSlots.toMutableList()
+            while (weapons.size < 3) weapons.add("")
+            if (!weapons.contains(outDef.id)) {
+                val freeIdx = weapons.indexOfFirst { it.isBlank() }
+                if (freeIdx >= 0) weapons[freeIdx] = outDef.id
+            }
+            val eqWeapon = if (outDef.id == "stone_spear" || prevProfile.equippedWeaponId.isBlank()) {
+                outDef.id
+            } else {
+                prevProfile.equippedWeaponId
+            }
+            nextProfile = nextProfile.copy(
+                slottedWeaponSlots = weapons,
+                equippedWeaponId = eqWeapon,
+            )
         }
         if (nextProfile != prevProfile) {
             writeLocalProfile(nextProfile)
         }
 
         return awardGatherAndXp(itemDeltas = emptyMap(), xpGain = recipe.xpReward)
+    }
+
+    suspend fun slotEquipmentItem(itemId: String, targetWeaponSlot: Int? = null): Result<Unit> {
+        val def = GameItemCatalog.getItem(itemId)
+            ?: return Result.failure(IllegalArgumentException("آیتم نامعتبر"))
+        val owned = localInventoryFlow.value.firstOrNull { it.itemId == itemId && it.quantity > 0L }
+            ?: return Result.failure(IllegalStateException("آیتم در کوله‌پشتی موجود نیست"))
+        if (!def.isTool && !def.isWeapon) {
+            return Result.failure(IllegalArgumentException("فقط ابزار یا سلاح در پنل شخصیت قرار می‌گیرد"))
+        }
+        val prev = localProfileFlow.value
+        val next = when {
+            def.isTool -> {
+                val updatedTools = (prev.slottedToolIds + itemId).distinct()
+                prev.copy(
+                    slottedToolIds = updatedTools,
+                    equippedToolId = itemId,
+                )
+            }
+            else -> {
+                val weapons = MutableList(3) { idx -> prev.slottedWeaponSlots.getOrNull(idx) ?: "" }
+                for (i in weapons.indices) {
+                    if (weapons[i] == itemId) weapons[i] = ""
+                }
+                val slotIdx = targetWeaponSlot?.coerceIn(0, 2)
+                    ?: weapons.indexOfFirst { it.isBlank() }.takeIf { it >= 0 }
+                    ?: 0
+                weapons[slotIdx] = itemId
+                prev.copy(
+                    slottedWeaponSlots = weapons,
+                    equippedWeaponId = itemId,
+                )
+            }
+        }
+        writeLocalProfile(next)
+        return Result.success(Unit)
+    }
+
+    suspend fun unslotEquipmentItem(itemId: String): Result<Unit> {
+        val prev = localProfileFlow.value
+        val nextTools = prev.slottedToolIds.filterNot { it == itemId }
+        val nextWeapons = List(3) { idx ->
+            val current = prev.slottedWeaponSlots.getOrNull(idx) ?: ""
+            if (current == itemId) "" else current
+        }
+        val nextEqTool = if (prev.equippedToolId == itemId) nextTools.firstOrNull() ?: "" else prev.equippedToolId
+        val nextEqWeapon = if (prev.equippedWeaponId == itemId) {
+            nextWeapons.firstOrNull { it.isNotBlank() } ?: ""
+        } else {
+            prev.equippedWeaponId
+        }
+        writeLocalProfile(
+            prev.copy(
+                slottedToolIds = nextTools,
+                slottedWeaponSlots = nextWeapons,
+                equippedToolId = nextEqTool,
+                equippedWeaponId = nextEqWeapon,
+            )
+        )
+        return Result.success(Unit)
     }
 
     suspend fun repairWorkshop(): Result<GatherAwardResult> {
@@ -777,10 +875,29 @@ class GameRepository(
         if (left <= 0L) {
             currentInv.removeAt(idx)
             val profile = localProfileFlow.value
-            var nextProfile = profile
-            if (profile.equippedWeaponId == itemId) nextProfile = nextProfile.copy(equippedWeaponId = "")
-            if (profile.equippedToolId == itemId) nextProfile = nextProfile.copy(equippedToolId = "")
-            if (nextProfile != profile) writeLocalProfile(nextProfile)
+            val nextTools = profile.slottedToolIds.filterNot { it == itemId }
+            val nextWeapons = List(3) { wIdx ->
+                val cur = profile.slottedWeaponSlots.getOrNull(wIdx) ?: ""
+                if (cur == itemId) "" else cur
+            }
+            val nextEqWeapon = if (profile.equippedWeaponId == itemId) {
+                nextWeapons.firstOrNull { it.isNotBlank() } ?: ""
+            } else {
+                profile.equippedWeaponId
+            }
+            val nextEqTool = if (profile.equippedToolId == itemId) {
+                nextTools.firstOrNull() ?: ""
+            } else {
+                profile.equippedToolId
+            }
+            writeLocalProfile(
+                profile.copy(
+                    equippedWeaponId = nextEqWeapon,
+                    equippedToolId = nextEqTool,
+                    slottedToolIds = nextTools,
+                    slottedWeaponSlots = nextWeapons,
+                )
+            )
         } else {
             currentInv[idx] = entry.copy(quantity = left)
         }

@@ -496,6 +496,143 @@ fun ItemArtIcon(
                         )
                     }
 
+                    "SCANNER" -> {
+                        // Handheld glowing cyan sci-fi bio-scanner
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(listOf(Color(0xFF8C5A34), Color(0xFF4B2D17))),
+                            topLeft = Offset(w * 0.36f, h * 0.56f),
+                            size = Size(w * 0.28f, h * 0.34f),
+                            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                        )
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(listOf(Color(0xFF5D7682), Color(0xFF283740))),
+                            topLeft = Offset(w * 0.22f, h * 0.14f),
+                            size = Size(w * 0.56f, h * 0.48f),
+                            cornerRadius = CornerRadius(w * 0.11f, w * 0.11f),
+                        )
+                        drawRoundRect(
+                            color = Color(0xFF142830),
+                            topLeft = Offset(w * 0.28f, h * 0.21f),
+                            size = Size(w * 0.44f, h * 0.32f),
+                            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
+                        )
+                        val wave = Path().apply {
+                            moveTo(w * 0.32f, h * 0.38f)
+                            lineTo(w * 0.41f, h * 0.38f)
+                            lineTo(w * 0.46f, h * 0.27f)
+                            lineTo(w * 0.53f, h * 0.46f)
+                            lineTo(w * 0.58f, h * 0.35f)
+                            lineTo(w * 0.68f, h * 0.35f)
+                        }
+                        drawPath(wave, color = Color(0xFF4AF2DF), style = Stroke(width = w * 0.045f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawCircle(Color(0xFF4AF2DF), radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.14f))
+                    }
+
+                    "SLOT_AXE" -> {
+                        val sil = Color(0xFF5B737E).copy(alpha = 0.46f)
+                        rotate(-38f) {
+                            drawRoundRect(
+                                color = sil,
+                                topLeft = Offset(w * 0.44f, h * 0.16f),
+                                size = Size(w * 0.12f, h * 0.72f),
+                                cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
+                            )
+                            val head = Path().apply {
+                                moveTo(w * 0.45f, h * 0.18f)
+                                lineTo(w * 0.77f, h * 0.14f)
+                                quadraticTo(w * 0.85f, h * 0.28f, w * 0.76f, h * 0.43f)
+                                lineTo(w * 0.45f, h * 0.35f)
+                                close()
+                            }
+                            drawPath(head, color = sil)
+                        }
+                    }
+
+                    "SLOT_PICKAXE" -> {
+                        val sil = Color(0xFF5B737E).copy(alpha = 0.46f)
+                        rotate(-36f) {
+                            drawRoundRect(
+                                color = sil,
+                                topLeft = Offset(w * 0.44f, h * 0.20f),
+                                size = Size(w * 0.12f, h * 0.68f),
+                                cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
+                            )
+                            val arc = Path().apply {
+                                moveTo(w * 0.16f, h * 0.35f)
+                                quadraticTo(w * 0.50f, h * 0.12f, w * 0.84f, h * 0.35f)
+                                lineTo(w * 0.76f, h * 0.40f)
+                                quadraticTo(w * 0.50f, h * 0.24f, w * 0.24f, h * 0.40f)
+                                close()
+                            }
+                            drawPath(arc, color = sil)
+                        }
+                    }
+
+                    "SLOT_SHOVEL" -> {
+                        val sil = Color(0xFF5B737E).copy(alpha = 0.46f)
+                        rotate(-36f) {
+                            drawRoundRect(
+                                color = sil,
+                                topLeft = Offset(w * 0.44f, h * 0.38f),
+                                size = Size(w * 0.12f, h * 0.50f),
+                                cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
+                            )
+                            val spade = Path().apply {
+                                moveTo(w * 0.31f, h * 0.15f)
+                                lineTo(w * 0.69f, h * 0.15f)
+                                lineTo(w * 0.67f, h * 0.41f)
+                                quadraticTo(w * 0.50f, h * 0.51f, w * 0.33f, h * 0.41f)
+                                close()
+                            }
+                            drawPath(spade, color = sil)
+                        }
+                    }
+
+                    "SLOT_SICKLE" -> {
+                        val sil = Color(0xFF5B737E).copy(alpha = 0.46f)
+                        rotate(-28f) {
+                            drawRoundRect(
+                                color = sil,
+                                topLeft = Offset(w * 0.44f, h * 0.48f),
+                                size = Size(w * 0.12f, h * 0.40f),
+                                cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
+                            )
+                            val crescent = Path().apply {
+                                moveTo(w * 0.48f, h * 0.52f)
+                                cubicTo(w * 0.23f, h * 0.36f, w * 0.27f, h * 0.13f, w * 0.77f, h * 0.19f)
+                                cubicTo(w * 0.45f, h * 0.25f, w * 0.40f, h * 0.38f, w * 0.56f, h * 0.50f)
+                                close()
+                            }
+                            drawPath(crescent, color = sil)
+                        }
+                    }
+
+                    "SLOT_WEAPON" -> {
+                        val sil = Color(0xFF5B737E).copy(alpha = 0.46f)
+                        rotate(-40f) {
+                            drawRoundRect(
+                                color = sil,
+                                topLeft = Offset(w * 0.44f, h * 0.28f),
+                                size = Size(w * 0.12f, h * 0.60f),
+                                cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
+                            )
+                            val tip = Path().apply {
+                                moveTo(w * 0.50f, h * 0.08f)
+                                lineTo(w * 0.66f, h * 0.30f)
+                                lineTo(w * 0.50f, h * 0.35f)
+                                lineTo(w * 0.34f, h * 0.30f)
+                                close()
+                            }
+                            drawPath(tip, color = sil)
+                        }
+                    }
+
+                    "SLOT_UTILITY" -> {
+                        val sil = Color(0xFF5B737E).copy(alpha = 0.38f)
+                        drawCircle(color = sil, radius = w * 0.27f, style = Stroke(width = w * 0.07f))
+                        drawCircle(color = sil, radius = w * 0.09f)
+                    }
+
                     else -> {
                         drawCircle(color = Color(0xFF64D8CB), radius = w * 0.28f)
                     }

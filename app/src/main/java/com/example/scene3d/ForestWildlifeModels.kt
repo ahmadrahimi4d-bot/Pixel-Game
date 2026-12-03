@@ -188,6 +188,8 @@ data class AnimalCarcassNode(
     var active: Boolean = false,
     var hitShakeSec: Float = 0f,
     var despawnSec: Float = 0f,
+    var lootRolled: Boolean = false,
+    val pendingDrops: MutableMap<String, Long> = linkedMapOf(),
 )
 
 data class WorldTrapNode(

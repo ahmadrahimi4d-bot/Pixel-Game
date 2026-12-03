@@ -196,6 +196,18 @@ data class NearbyPickupTarget(
     val worldZ: Float,
 )
 
+data class NearbyCarcassTarget(
+    val id: String,
+    val speciesTitleFa: String,
+    val carcassTitleFa: String,
+)
+
+data class PendingCarcassLootOpen(
+    val carcassId: String,
+    val speciesTitleFa: String,
+    val drops: Map<String, Long>,
+)
+
 data class PendingGatherReward(
     val itemDeltas: Map<String, Long>,
     val xpGain: Long,
@@ -218,6 +230,7 @@ data class WorldHudSnapshot(
     val pixelYaw: Float = 0.25f,
     val nearbyLandmark: ForestLandmarkId? = null,
     val nearbyPickup: NearbyPickupTarget? = null,
+    val nearbyCarcass: NearbyCarcassTarget? = null,
     val radarBlips: List<RadarBlip> = emptyList(),
     val focusedResource: FocusedResourceHud? = null,
     val newPopups: List<WorldFloatingPopup> = emptyList(),
@@ -278,6 +291,7 @@ class ForestWorldSimulation {
     private var lastHandledDashSeq: Int = 0
     private var lastHandledPickupSeq: Int = 0
     private var lastHandledTrapSeq: Int = 0
+    private var lastHandledOpenCarcassSeq: Int = 0
     private var nextPopupId: Long = 1L
 
     private val clearingLimitRadius = 10.2f
@@ -356,6 +370,7 @@ class ForestWorldSimulation {
 
     private val pendingPopups = ArrayList<PendingWorldPopup>(8)
     private val pendingRewards = ArrayList<PendingGatherReward>(4)
+    private val pendingCarcassOpens = ArrayList<PendingCarcassLootOpen>(2)
 
     fun step(
         dtSec: Float,
@@ -366,6 +381,7 @@ class ForestWorldSimulation {
         attackIsHeavy: Boolean,
         pickupTriggerSeq: Int,
         placeTrapTriggerSeq: Int = 0,
+        openCarcassTriggerSeq: Int = 0,
         selectedWeaponSlot: Int,
         shielding: Boolean = false,
         toolState: ToolCombatSnapshot = ToolCombatSnapshot(),
@@ -441,6 +457,15 @@ class ForestWorldSimulation {
         if (placeTrapTriggerSeq != lastHandledTrapSeq) {
             lastHandledTrapSeq = placeTrapTriggerSeq
             deployTrapInFrontOfPixel()
+        }
+
+        // Open 3-Panel Carcass Loot Modal when player inspects a nearby carcass with Stone Sickle
+        if (openCarcassTriggerSeq != lastHandledOpenCarcassSeq) {
+            lastHandledOpenCarcassSeq = openCarcassTriggerSeq
+            val nearestCarcass = findNearestActiveCarcass(2.25f)
+            if (nearestCarcass != null) {
+                openCarcassLootPanel(nearestCarcass, toolState)
+            }
         }
 
         // Resolve soft circle colliders against landmarks, living nodes, living animals & perimeter
@@ -1403,6 +1428,8 @@ class ForestWorldSimulation {
                 carcass.hp = carcass.maxHp
                 carcass.active = true
                 carcass.despawnSec = 90f
+                carcass.lootRolled = false
+                carcass.pendingDrops.clear()
                 focusedCarcassId = carcass.id
                 focusTimerSec = 4.5f
             }
@@ -1453,6 +1480,56 @@ class ForestWorldSimulation {
         }
     }
 
+    private fun findNearestActiveCarcass(maxRadius: Float): AnimalCarcassNode? {
+        var best: AnimalCarcassNode? = null
+        var bestDist = Float.MAX_VALUE
+        for (carcass in carcasses) {
+            if (!carcass.active) continue
+            val d = hypot(carcass.worldX - pixelX, carcass.worldZ - pixelZ)
+            if (d <= maxRadius && d < bestDist) {
+                bestDist = d
+                best = carcass
+            }
+        }
+        return best
+    }
+
+    private fun openCarcassLootPanel(
+        carcass: AnimalCarcassNode,
+        tools: ToolCombatSnapshot,
+    ) {
+        val sickleDur = tools.durabilityOf("stone_sickle")
+        val hasSickle = sickleDur > 0L
+        val ty = terrainHeightAt(carcass.worldX, carcass.worldZ)
+        if (!hasSickle) {
+            carcass.hitShakeSec = 0.12f
+            cameraShakeTrauma = maxOf(cameraShakeTrauma, 0.14f)
+            pendingPopups.add(
+                PendingWorldPopup(
+                    id = nextPopupId++,
+                    text = if (sickleDur == 0L) "داس سنگی شکسته!" else "برداشت لاشه: نیاز به داس سنگی!",
+                    kind = FloatingPopupKind.HEAVY_DAMAGE,
+                    worldX = carcass.worldX,
+                    worldY = ty + 0.95f,
+                    worldZ = carcass.worldZ,
+                )
+            )
+            return
+        }
+        if (!carcass.lootRolled) {
+            carcass.lootRolled = true
+            carcass.pendingDrops.clear()
+            carcass.pendingDrops.putAll(carcass.species.rollCarcassDrops())
+        }
+        pendingCarcassOpens.add(
+            PendingCarcassLootOpen(
+                carcassId = carcass.id,
+                speciesTitleFa = carcass.species.titleFa,
+                drops = LinkedHashMap(carcass.pendingDrops),
+            )
+        )
+    }
+
     private fun harvestCarcass(
         carcass: AnimalCarcassNode,
         isHeavy: Boolean,
@@ -1487,66 +1564,28 @@ class ForestWorldSimulation {
             return
         }
 
-        val dmg = if (isHeavy) 40 else 25
-        carcass.hp = (carcass.hp - dmg).coerceAtLeast(0)
-        carcass.hitShakeSec = 0.24f
-        cameraShakeTrauma = maxOf(cameraShakeTrauma, 0.32f)
+        carcass.hitShakeSec = if (isHeavy) 0.28f else 0.20f
+        cameraShakeTrauma = maxOf(cameraShakeTrauma, 0.24f)
+        openCarcassLootPanel(carcass, tools)
+    }
 
-        pendingPopups.add(
-            PendingWorldPopup(
-                id = nextPopupId++,
-                text = "-$dmg",
-                kind = FloatingPopupKind.DAMAGE,
-                worldX = carcass.worldX,
-                worldY = ty + 0.72f,
-                worldZ = carcass.worldZ,
-            )
-        )
-
-        if (carcass.hp <= 0) {
-            carcass.active = false
-            focusedCarcassId = null
-            val drops = carcass.species.rollCarcassDrops()
-            val label = drops.entries.joinToString(" • ") { (id, qty) ->
-                "+$qty ${GameItemCatalog.titleOf(id)}"
-            }
-            pendingPopups.add(
-                PendingWorldPopup(
-                    id = nextPopupId++,
-                    text = label,
-                    kind = FloatingPopupKind.RESOURCE,
-                    worldX = carcass.worldX,
-                    worldY = ty + 0.95f,
-                    worldZ = carcass.worldZ,
-                )
-            )
-            pendingPopups.add(
-                PendingWorldPopup(
-                    id = nextPopupId++,
-                    text = "+18 XP",
-                    kind = FloatingPopupKind.XP,
-                    worldX = carcass.worldX + 0.25f,
-                    worldY = ty + 1.25f,
-                    worldZ = carcass.worldZ,
-                )
-            )
-            pendingRewards.add(
-                PendingGatherReward(
-                    itemDeltas = drops,
-                    xpGain = 18L,
-                    durabilityUsed = mapOf("stone_sickle" to 1L),
-                    carcassesSkinnedDelta = 1L,
-                )
-            )
-        } else {
-            pendingRewards.add(
-                PendingGatherReward(
-                    itemDeltas = emptyMap(),
-                    xpGain = 0L,
-                    durabilityUsed = mapOf("stone_sickle" to 1L),
-                )
-            )
+    fun applyCarcassLootUpdate(carcassId: String, remainingDrops: Map<String, Long>) {
+        val carcass = carcasses.firstOrNull { it.id == carcassId } ?: return
+        carcass.lootRolled = true
+        carcass.pendingDrops.clear()
+        remainingDrops.forEach { (id, qty) ->
+            if (qty > 0L) carcass.pendingDrops[id] = qty
         }
+        if (carcass.pendingDrops.values.sum() <= 0L) {
+            carcass.active = false
+            if (focusedCarcassId == carcass.id) focusedCarcassId = null
+        }
+    }
+
+    fun drainPendingCarcassOpens(out: MutableList<PendingCarcassLootOpen>) {
+        if (pendingCarcassOpens.isEmpty()) return
+        out.addAll(pendingCarcassOpens)
+        pendingCarcassOpens.clear()
     }
 
     fun drainPendingPopups(out: MutableList<PendingWorldPopup>) {
@@ -1624,12 +1663,20 @@ class ForestWorldSimulation {
         val pickupTarget = getTargetedPickup()?.let {
             NearbyPickupTarget(id = it.id, kind = it.kind, worldX = it.worldX, worldZ = it.worldZ)
         }
+        val carcassTarget = findNearestActiveCarcass(2.25f)?.let { c ->
+            NearbyCarcassTarget(
+                id = c.id,
+                speciesTitleFa = c.species.titleFa,
+                carcassTitleFa = c.species.carcassTitleFa,
+            )
+        }
         return WorldHudSnapshot(
             pixelX = pixelX,
             pixelZ = pixelZ,
             pixelYaw = pixelYaw,
             nearbyLandmark = nearest,
             nearbyPickup = pickupTarget,
+            nearbyCarcass = carcassTarget,
             radarBlips = blips,
             focusedResource = focusedHud,
             newPopups = projectedPopups,

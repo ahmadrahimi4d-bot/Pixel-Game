@@ -49,6 +49,18 @@ data class HudWeaponSlot(
     val maxDurability: Long = 0L,
 )
 
+data class CarcassLootSession(
+    val carcassId: String,
+    val speciesTitleFa: String,
+    val drops: Map<String, Long>,
+)
+
+data class CarcassSyncCommand(
+    val carcassId: String,
+    val remainingDrops: Map<String, Long>,
+    val seq: Int,
+)
+
 data class HudPreviewState(
     val selectedWeaponSlot: Int = 0,
     val dashCooldownProgress: Float = 0f,
@@ -57,6 +69,7 @@ data class HudPreviewState(
     val attackIsHeavy: Boolean = false,
     val pickupTriggerSeq: Int = 0,
     val placeTrapTriggerSeq: Int = 0,
+    val openCarcassTriggerSeq: Int = 0,
     val shielding: Boolean = false,
     val beltLampActive: Boolean = false,
     val joystickX: Float = 0f,
@@ -100,11 +113,19 @@ class GameViewModel(
     private val _showInventoryModal = MutableStateFlow(false)
     val showInventoryModal: StateFlow<Boolean> = _showInventoryModal.asStateFlow()
 
+    private val _carcassLootSession = MutableStateFlow<CarcassLootSession?>(null)
+    val carcassLootSession: StateFlow<CarcassLootSession?> = _carcassLootSession.asStateFlow()
+
+    private val _carcassSyncCommand = MutableStateFlow<CarcassSyncCommand?>(null)
+    val carcassSyncCommand: StateFlow<CarcassSyncCommand?> = _carcassSyncCommand.asStateFlow()
+
     private val _showWorkshopModal = MutableStateFlow(false)
     val showWorkshopModal: StateFlow<Boolean> = _showWorkshopModal.asStateFlow()
 
     private val _workshopHandCraftOnly = MutableStateFlow(false)
     val workshopHandCraftOnly: StateFlow<Boolean> = _workshopHandCraftOnly.asStateFlow()
+
+    private var syncCommandSeq = 0
 
     private var syncedInitialProfileWeapon = false
     private var bannerJob: Job? = null
@@ -237,6 +258,7 @@ class GameViewModel(
         _showHohoDialogue.value = false
         _inspectedLandmark.value = null
         _showInventoryModal.value = false
+        _carcassLootSession.value = null
         _showWorkshopModal.value = false
         _showMainMenu.value = true
     }
@@ -353,16 +375,37 @@ class GameViewModel(
     }
 
     fun openInventory() {
+        _carcassLootSession.value = null
+        _showWorkshopModal.value = false
+        _showInventoryModal.value = true
+    }
+
+    fun openCarcassLoot(carcassId: String, speciesTitleFa: String, drops: Map<String, Long>) {
+        val clean = drops.filterValues { it > 0L }
+        if (clean.isEmpty()) return
+        _carcassLootSession.value = CarcassLootSession(
+            carcassId = carcassId,
+            speciesTitleFa = speciesTitleFa,
+            drops = clean,
+        )
         _showWorkshopModal.value = false
         _showInventoryModal.value = true
     }
 
     fun dismissInventory() {
         _showInventoryModal.value = false
+        _carcassLootSession.value = null
+    }
+
+    fun triggerOpenNearbyCarcass() {
+        _hudState.value = _hudState.value.copy(
+            openCarcassTriggerSeq = _hudState.value.openCarcassTriggerSeq + 1,
+        )
     }
 
     fun openWorkshop(handCraftOnly: Boolean = false) {
         _showInventoryModal.value = false
+        _carcassLootSession.value = null
         _workshopHandCraftOnly.value = handCraftOnly
         _showWorkshopModal.value = true
     }
@@ -371,26 +414,83 @@ class GameViewModel(
         _showWorkshopModal.value = false
     }
 
-    fun equipItem(itemId: String) {
+    fun slotEquipmentItem(itemId: String, targetWeaponSlot: Int? = null) {
         val def = GameItemCatalog.getItem(itemId) ?: return
         viewModelScope.launch {
-            if (def.isWeapon) {
-                _hudState.value = _hudState.value.copy(selectedWeaponSlot = 1)
+            val res = repository.slotEquipmentItem(itemId, targetWeaponSlot)
+            if (res.isSuccess) {
+                val targetSlot = if (def.isWeapon) 1 else 2
+                _hudState.value = _hudState.value.copy(selectedWeaponSlot = targetSlot)
                 repository.updateProfile(
-                    mapOf(
-                        "equippedWeaponId" to itemId,
-                        "activeWeapon" to "CLUB",
-                    )
+                    mapOf("activeWeapon" to if (def.isWeapon) "CLUB" else "TOOL")
                 )
-            } else if (def.isTool) {
-                _hudState.value = _hudState.value.copy(selectedWeaponSlot = 2)
-                repository.updateProfile(
-                    mapOf(
-                        "equippedToolId" to itemId,
-                        "activeWeapon" to "TOOL",
-                    )
-                )
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "امکان تجهیز نیست")
             }
+        }
+    }
+
+    fun unslotEquipmentItem(itemId: String) {
+        viewModelScope.launch {
+            repository.unslotEquipmentItem(itemId)
+        }
+    }
+
+    fun equipItem(itemId: String) {
+        slotEquipmentItem(itemId, targetWeaponSlot = null)
+    }
+
+    fun lootCarcassItem(itemId: String, takeAllStack: Boolean) {
+        val session = _carcassLootSession.value ?: return
+        val available = session.drops[itemId] ?: 0L
+        if (available <= 0L) return
+        val takeQty = if (takeAllStack) available else 1L
+
+        val nextDrops = LinkedHashMap(session.drops)
+        val remaining = (available - takeQty).coerceAtLeast(0L)
+        if (remaining <= 0L) {
+            nextDrops.remove(itemId)
+        } else {
+            nextDrops[itemId] = remaining
+        }
+        _carcassLootSession.value = session.copy(drops = nextDrops)
+        _carcassSyncCommand.value = CarcassSyncCommand(
+            carcassId = session.carcassId,
+            remainingDrops = nextDrops,
+            seq = ++syncCommandSeq,
+        )
+
+        val clearedAll = nextDrops.isEmpty()
+        viewModelScope.launch {
+            repository.awardGatherAndXp(
+                itemDeltas = mapOf(itemId to takeQty),
+                xpGain = if (clearedAll) 18L else 0L,
+            )
+            if (clearedAll) {
+                repository.consumeToolDurability("stone_sickle", 1L)
+                repository.recordHuntStats(carcassesSkinnedDelta = 1L)
+                postHudFeedback("تمام غنایم لاشه برداشته شد! (+۱۸ XP)")
+            }
+        }
+    }
+
+    fun lootAllCarcass() {
+        val session = _carcassLootSession.value ?: return
+        val remaining = session.drops.filterValues { it > 0L }
+        if (remaining.isEmpty()) return
+
+        _carcassLootSession.value = session.copy(drops = emptyMap())
+        _carcassSyncCommand.value = CarcassSyncCommand(
+            carcassId = session.carcassId,
+            remainingDrops = emptyMap(),
+            seq = ++syncCommandSeq,
+        )
+
+        viewModelScope.launch {
+            repository.awardGatherAndXp(itemDeltas = remaining, xpGain = 18L)
+            repository.consumeToolDurability("stone_sickle", 1L)
+            repository.recordHuntStats(carcassesSkinnedDelta = 1L)
+            postHudFeedback("همه غنایم ${session.speciesTitleFa} به کوله‌پشتی منتقل شد (+۱۸ XP)")
         }
     }
 

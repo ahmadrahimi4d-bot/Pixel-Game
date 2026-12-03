@@ -138,6 +138,8 @@ fun GameHudScreen(
     val hohoDialogueIndex by viewModel.hohoDialogueIndex.collectAsStateWithLifecycle()
     val inspectedLandmark by viewModel.inspectedLandmark.collectAsStateWithLifecycle()
     val showInventoryModal by viewModel.showInventoryModal.collectAsStateWithLifecycle()
+    val carcassLootSession by viewModel.carcassLootSession.collectAsStateWithLifecycle()
+    val carcassSyncCommand by viewModel.carcassSyncCommand.collectAsStateWithLifecycle()
     val showWorkshopModal by viewModel.showWorkshopModal.collectAsStateWithLifecycle()
     val workshopHandCraftOnly by viewModel.workshopHandCraftOnly.collectAsStateWithLifecycle()
 
@@ -145,6 +147,12 @@ fun GameHudScreen(
     var perfStats by remember { mutableStateOf(ScenePerfStats()) }
     var drawerExpanded by remember { mutableStateOf(false) }
     var showCodexModal by remember { mutableStateOf(false) }
+
+    LaunchedEffect(carcassSyncCommand?.seq) {
+        carcassSyncCommand?.let { cmd ->
+            worldSimulation.applyCarcassLootUpdate(cmd.carcassId, cmd.remainingDrops)
+        }
+    }
 
     BackHandler {
         when {
@@ -168,6 +176,8 @@ fun GameHudScreen(
             attackIsHeavy = hud.attackIsHeavy,
             pickupTriggerSeq = hud.pickupTriggerSeq,
             placeTrapTriggerSeq = hud.placeTrapTriggerSeq,
+            openCarcassTriggerSeq = hud.openCarcassTriggerSeq,
+            pauseRendering = showInventoryModal,
             selectedWeaponSlot = hud.selectedWeaponSlot,
             toolState = toolCombatState,
             shielding = hud.shielding,
@@ -184,6 +194,9 @@ fun GameHudScreen(
                     carcassesSkinnedDelta = skinned,
                     playerDamageTaken = dmgTaken,
                 )
+            },
+            onOpenCarcassLoot = { carcassId, speciesFa, drops ->
+                viewModel.openCarcassLoot(carcassId, speciesFa, drops)
             },
             onPerfStats = { stats -> perfStats = stats },
             modifier = Modifier.fillMaxSize(),
@@ -346,9 +359,10 @@ fun GameHudScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val nearby = worldSnapshot.nearbyLandmark
+                        val nearbyCarcass = worldSnapshot.nearbyCarcass
                         val trapQty = inventory.firstOrNull { it.itemId == "rope_trap" }?.quantity ?: 0L
                         AnimatedVisibility(
-                            visible = nearby != null &&
+                            visible = (nearby != null || nearbyCarcass != null) &&
                                 !showHohoDialogue &&
                                 !showCodexModal &&
                                 !showInventoryModal &&
@@ -357,62 +371,90 @@ fun GameHudScreen(
                             enter = fadeIn() + scaleIn(initialScale = 0.90f),
                             exit = fadeOut() + scaleOut(targetScale = 0.90f),
                         ) {
-                            nearby?.let { lm ->
-                                val workshopLabel = if (profile.workshopRepaired) {
-                                    "ورود به کارگاه"
-                                } else {
-                                    "بررسی کارگاه ویران"
-                                }
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    GameTexturedButton(
-                                        onClick = { viewModel.interactWithNearbyLandmark() },
-                                        style = TexturedButtonStyle.EMERALD,
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("hud_interact_landmark"),
-                                    ) {
-                                        if (lm == ForestLandmarkId.HOHO_ROCK) {
-                                            Image(
-                                                painter = painterResource(id = R.drawable.hoho_portrait),
+                            when {
+                                nearbyCarcass != null -> {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        GameTexturedButton(
+                                            onClick = { viewModel.triggerOpenNearbyCarcass() },
+                                            style = TexturedButtonStyle.EMERALD,
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("hud_inspect_carcass"),
+                                        ) {
+                                            ItemArtIcon(
+                                                itemId = "stone_sickle",
                                                 contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .clip(CircleShape)
-                                                    .border(1.dp, BorderCopper, CircleShape),
+                                                modifier = Modifier.size(18.dp),
                                             )
                                             Text(
-                                                text = "هوهو",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                            )
-                                        } else {
-                                            if (lm == ForestLandmarkId.RUINED_WORKSHOP) {
-                                                ItemArtIcon(
-                                                    itemId = "WORKSHOP_TOOLS",
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            } else {
-                                                Image(
-                                                    painter = painterResource(id = R.drawable.ui_icon_codex_book),
-                                                    contentDescription = null,
-                                                    contentScale = ContentScale.Fit,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                            }
-                                            Text(
-                                                text = if (lm == ForestLandmarkId.RUINED_WORKSHOP) {
-                                                    workshopLabel
-                                                } else {
-                                                    "بررسی"
-                                                },
+                                                text = "برداشت ${nearbyCarcass.carcassTitleFa}",
                                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp),
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                        }
+                                    }
+                                }
+                                nearby != null -> {
+                                    nearby.let { lm ->
+                                        val workshopLabel = if (profile.workshopRepaired) {
+                                            "ورود به کارگاه"
+                                        } else {
+                                            "بررسی کارگاه ویران"
+                                        }
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            GameTexturedButton(
+                                                onClick = { viewModel.interactWithNearbyLandmark() },
+                                                style = TexturedButtonStyle.EMERALD,
+                                                modifier = Modifier
+                                                    .height(48.dp)
+                                                    .testTag("hud_interact_landmark"),
+                                            ) {
+                                                if (lm == ForestLandmarkId.HOHO_ROCK) {
+                                                    Image(
+                                                        painter = painterResource(id = R.drawable.hoho_portrait),
+                                                        contentDescription = null,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .size(20.dp)
+                                                            .clip(CircleShape)
+                                                            .border(1.dp, BorderCopper, CircleShape),
+                                                    )
+                                                    Text(
+                                                        text = "هوهو",
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                    )
+                                                } else {
+                                                    if (lm == ForestLandmarkId.RUINED_WORKSHOP) {
+                                                        ItemArtIcon(
+                                                            itemId = "WORKSHOP_TOOLS",
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    } else {
+                                                        Image(
+                                                            painter = painterResource(id = R.drawable.ui_icon_codex_book),
+                                                            contentDescription = null,
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = if (lm == ForestLandmarkId.RUINED_WORKSHOP) {
+                                                            workshopLabel
+                                                        } else {
+                                                            "بررسی"
+                                                        },
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp),
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -624,13 +666,23 @@ fun GameHudScreen(
                         InventoryThreePanelModal(
                             profile = profile,
                             inventory = inventory,
-                            weaponSlots = weaponSlots,
-                            selectedWeaponSlot = hud.selectedWeaponSlot,
-                            onSelectSlot = { viewModel.selectWeaponSlot(it) },
-                            onEquipItem = { itemId -> viewModel.equipItem(itemId) },
+                            carcassSession = carcassLootSession,
+                            onSlotEquipment = { itemId, targetWeaponSlot ->
+                                viewModel.slotEquipmentItem(itemId, targetWeaponSlot)
+                            },
+                            onUnslotEquipment = { itemId ->
+                                viewModel.unslotEquipmentItem(itemId)
+                            },
+                            onLootOneItem = { itemId, takeAllStack ->
+                                viewModel.lootCarcassItem(itemId, takeAllStack)
+                            },
+                            onLootAll = { viewModel.lootAllCarcass() },
                             onDeployTrap = { viewModel.deployRopeTrap() },
                             onDropOne = { itemId -> viewModel.dropOneItem(itemId) },
                             onOpenHandCraft = { viewModel.openWorkshop(handCraftOnly = true) },
+                            onBlockedLootDrop = {
+                                viewModel.postHudFeedback("انتقال از کوله‌پشتی به لاشه ممکن نیست!")
+                            },
                             onClose = { viewModel.dismissInventory() },
                         )
                     }

@@ -80,11 +80,12 @@
   - `app/src/main/java/com/example/scene3d/` — `ForestWildlifeModels.kt` (۵ گونه `RABBIT`, `PHEASANT`, `BOAR`, `DEER`, `COYOTE`، لاشه و تله) + `ForestWorldSimulation.kt` (هوش مصنوعی گشت/هشدار `!`/فرار/تعقیب/شارژ خط قرمز گراز، اسارت در تله ریسمانی، نبرد با حیوانات و پوست‌کنی لاشه با قفل داس سنگی، دفاع سپر با کاهش ۷۵٪ آسیب شارژ و بازیابی خودکار کنار کپسول) + `FilamentMatrixHelper.kt` و `FilamentForestSceneView.kt`
   - `app/src/main/assets/models/` — ۲۶ مدل سه‌بعدی PBR شامل ۱۸ مدل گام ۱ و ۸ مدل جدید گام ۲-۲ (`animal_rabbit.glb`, `animal_pheasant.glb`, `animal_boar.glb`, `animal_deer.glb`, `animal_coyote.glb`, `animal_carcass.glb`, `rope_trap.glb`, `charge_line.glb`)
   - `app/src/main/java/com/example/viewmodel/GameViewModel.kt` — اکشن کاشت تله ریسمانی (`deployRopeTrap`)، دریافت پاداش مأموریت هوهو (`claimHohoQuest`)، ثبت آمار شکار/لاشه و خسارت/بازیابی پیکسل
-  - `app/src/main/java/com/example/ui/components/GameUiKit.kt` — قاب‌های تمام‌تصویر تفکیک‌شده از جمله `ui_panel_quests.png` (`GameQuestsWindowFrame`)، `ui_panel_inventory`, `ui_panel_workshop`, `ui_panel_codex`, `ui_panel_settings_wide`
-  - `app/src/main/java/com/example/ui/components/ItemArtIcon.kt` — آیکون‌های اختصاصی چندرنگ برای کل ۲۲ آیتم + سکه + مشت و قفل
+  - `app/src/main/java/com/example/ui/components/GameUiKit.kt` — قاب‌های تمام‌تصویر تفکیک‌شده از جمله `ui_panel_quests.png` (`GameQuestsWindowFrame`), `ui_panel_char_frame.png` (`GameCharacterPanelFrame`), `ui_panel_bag_frame.png` (`GameBackpackPanelFrame`), `ui_panel_loot_frame.png` (`GameLootPanelFrame`), `ui_slot_dark_bronze.png` (`GameDarkBronzeSlotTile`), `ui_panel_workshop`, `ui_panel_codex`, `ui_panel_settings_wide`
+  - `app/src/main/java/com/example/ui/components/PixelModelPreview3D.kt` — نمایش سه‌بعدی تعاملی مدل `models/pixel.glb` با Filament و چرخش افقی لمسی داخل پنجره‌ی شخصیت
+  - `app/src/main/java/com/example/ui/components/ItemArtIcon.kt` — آیکون‌های اختصاصی چندرنگ برای کل ۲۲ آیتم + اسکنر، سکه، مشت، قفل و شبح ابزار/سلاح اسلات‌های خالی
   - `app/src/main/java/com/example/ui/HohoSanctuaryModal.kt` — پنجره‌ی تمام‌تصویر پناهگاه هوهو با دو تب «۴ مأموریت هوهو» و «گفتگو با هوهو»، نمایش سکه و دریافت پاداش
-  - `app/src/main/java/com/example/ui/InventoryModal.kt` و `WorkshopCraftingModal.kt` — پشتیبانی کاشت مستقیم تله ریسمانی از کوله‌پشتی و ساخت تله/ریسمان زردپی
-  - `app/src/main/java/com/example/ui/GameHudScreen.kt` — دکمه‌ی سریع «کاشت تله» بالای خشاب، نمایش تعداد سکه در نوار بالای چپ، نوار سلامت دشمن/لاشه بالای سر هدف، اعلان هشدار قرمز `!` و بنر اعلان غیرمسدودکننده روی HUD
+  - `app/src/main/java/com/example/ui/InventoryModal.kt` و `WorkshopCraftingModal.kt` — بازطراحی کامل پنجره‌ی ۲پنلی (باز شدن با دکمه‌ی کوله: شخصیت + کوله‌پشتی ۵×۵) و ۳پنلی (باز شدن با داس روی لاشه: شخصیت + کوله‌پشتی + لاشه با بنر `img_loot_carcass_forest.jpg`)، شامل کشیدن و رهاکردن دوطرفه‌ی `کوله‌پشتی <-> شخصیت` (۴ ابزار چپ / ۳ سلاح راست / ۳ ابزار پایینی شامل اسکنر فعال) و انتقال یک‌طرفه‌ی `لاشه -> کوله‌پشتی`
+  - `app/src/main/java/com/example/ui/GameHudScreen.kt` — دکمه‌ی سریع «کاشت تله» بالای خشاب، دکمه‌ی بررسی لاشه هنگام نزدیکی به لاشه، نمایش تعداد سکه در نوار بالای چپ، نوار سلامت دشمن/لاشه بالای سر هدف، اعلان هشدار قرمز `!` و بنر اعلان غیرمسدودکننده روی HUD
 
 ---
 

@@ -813,6 +813,230 @@ fun GameInventorySlotTile(
 }
 
 /**
+ * Character Panel sculpted stone/copper frame (`ui_panel_char_frame`, 651x893) with centered
+ * top nameplate title and calibrated interior cavity.
+ */
+@Composable
+fun GameCharacterPanelFrame(
+    titleFa: String,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(651f / 893f)
+            .clickable(enabled = false) {},
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_char_frame),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.20f, y = h * 0.073f)
+                .size(width = w * 0.60f, height = h * 0.068f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = titleFa,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = Shadow(ObsidianForest, Offset(0f, 1.5f), 3f),
+                ),
+                color = IvoryCream,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.140f, y = h * 0.218f)
+                .size(width = w * 0.720f, height = h * 0.670f)
+                .clipToBounds(),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Backpack Panel sculpted copper/stone frame (`ui_panel_bag_frame`, 641x871) with centered top
+ * nameplate title and calibrated interior cavity.
+ */
+@Composable
+fun GameBackpackPanelFrame(
+    titleFa: String,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(641f / 871f)
+            .clickable(enabled = false) {},
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_bag_frame),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.22f, y = h * 0.014f)
+                .size(width = w * 0.56f, height = h * 0.054f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = titleFa,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = Shadow(ObsidianForest, Offset(0f, 1.5f), 3f),
+                ),
+                color = IvoryCream,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.130f, y = h * 0.158f)
+                .size(width = w * 0.740f, height = h * 0.740f)
+                .clipToBounds(),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Carcass Loot Panel sculpted frame (`ui_panel_loot_frame`, 698x924) with centered top nameplate
+ * title and calibrated interior cavity.
+ */
+@Composable
+fun GameLootPanelFrame(
+    titleFa: String,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(698f / 924f)
+            .clickable(enabled = false) {},
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+        Image(
+            painter = painterResource(id = R.drawable.ui_panel_loot_frame),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.22f, y = h * 0.054f)
+                .size(width = w * 0.56f, height = h * 0.068f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = titleFa,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = Shadow(ObsidianForest, Offset(0f, 1.5f), 3f),
+                ),
+                color = IvoryCream,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .offset(x = w * 0.125f, y = h * 0.218f)
+                .size(width = w * 0.750f, height = h * 0.680f)
+                .clipToBounds(),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Dark forged bronze square slot tile (`ui_slot_dark_bronze`, 204x204) supporting selection,
+ * equipped highlight, drag-drop hover highlight, and locked states without Material borders.
+ */
+@Composable
+fun GameDarkBronzeSlotTile(
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    equipped: Boolean = false,
+    dropHighlighted: Boolean = false,
+    dimmed: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val tint = remember(selected, equipped, dropHighlighted, dimmed) {
+        when {
+            dropHighlighted -> ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.05f, 0f, 0f, 0f, 10f,
+                        0f, 1.48f, 0f, 0f, 28f,
+                        0f, 0f, 1.38f, 0f, 24f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+            selected -> ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.26f, 0f, 0f, 0f, 14f,
+                        0f, 1.24f, 0f, 0f, 10f,
+                        0f, 0f, 1.05f, 0f, 0f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+            equipped -> ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.02f, 0f, 0f, 0f, 4f,
+                        0f, 1.26f, 0f, 0f, 14f,
+                        0f, 0f, 1.22f, 0f, 12f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+            dimmed -> ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.35f) })
+            else -> null
+        }
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1f)
+            .let { base -> if (onClick != null) base.clickable(onClick = onClick) else base },
+        contentAlignment = Alignment.Center,
+    ) {
+        val pad = maxWidth * 0.11f
+        Image(
+            painter = painterResource(id = R.drawable.ui_slot_dark_bronze),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            colorFilter = tint,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
+
+/**
  * Sculpted horizontal tab/pill plaque backed by `ui_panel_prologue_subtitle` (1252x257)
  * or `ui_panel_plaque` with zero Material boxes or borders.
  */

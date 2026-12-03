@@ -85,6 +85,8 @@ fun FilamentForestSceneView(
     attackIsHeavy: Boolean,
     pickupTriggerSeq: Int,
     placeTrapTriggerSeq: Int = 0,
+    openCarcassTriggerSeq: Int = 0,
+    pauseRendering: Boolean = false,
     selectedWeaponSlot: Int,
     toolState: ToolCombatSnapshot = ToolCombatSnapshot(),
     shielding: Boolean,
@@ -92,6 +94,7 @@ fun FilamentForestSceneView(
     ambientParticles: Boolean,
     onHudSnapshot: (WorldHudSnapshot) -> Unit,
     onGatherReward: (Map<String, Long>, Long, Map<String, Long>, Long, Long, Long, Double) -> Unit = { _, _, _, _, _, _, _ -> },
+    onOpenCarcassLoot: (String, String, Map<String, Long>) -> Unit = { _, _, _ -> },
     onPerfStats: (ScenePerfStats) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -105,6 +108,8 @@ fun FilamentForestSceneView(
     val latestAttackHeavy by rememberUpdatedState(attackIsHeavy)
     val latestPickupSeq by rememberUpdatedState(pickupTriggerSeq)
     val latestPlaceTrapSeq by rememberUpdatedState(placeTrapTriggerSeq)
+    val latestOpenCarcassSeq by rememberUpdatedState(openCarcassTriggerSeq)
+    val latestPauseRendering by rememberUpdatedState(pauseRendering)
     val latestWeaponSlot by rememberUpdatedState(selectedWeaponSlot)
     val latestToolState by rememberUpdatedState(toolState)
     val latestShielding by rememberUpdatedState(shielding)
@@ -112,6 +117,7 @@ fun FilamentForestSceneView(
     val latestParticles by rememberUpdatedState(ambientParticles)
     val latestSnapshotCb by rememberUpdatedState(onHudSnapshot)
     val latestGatherCb by rememberUpdatedState(onGatherReward)
+    val latestOpenCarcassCb by rememberUpdatedState(onOpenCarcassLoot)
     val latestPerfCb by rememberUpdatedState(onPerfStats)
 
     val host = remember {
@@ -149,6 +155,8 @@ fun FilamentForestSceneView(
                         attackHeavy = latestAttackHeavy,
                         pickupSeq = latestPickupSeq,
                         placeTrapSeq = latestPlaceTrapSeq,
+                        openCarcassSeq = latestOpenCarcassSeq,
+                        pauseRender = latestPauseRendering,
                         weaponSlot = latestWeaponSlot,
                         toolState = latestToolState,
                         shielding = latestShielding,
@@ -156,6 +164,7 @@ fun FilamentForestSceneView(
                         particles = latestParticles,
                         onSnapshot = latestSnapshotCb,
                         onGather = latestGatherCb,
+                        onOpenCarcass = latestOpenCarcassCb,
                         onPerf = latestPerfCb,
                     )
                 }
@@ -170,6 +179,8 @@ fun FilamentForestSceneView(
                 attackHeavy = latestAttackHeavy,
                 pickupSeq = latestPickupSeq,
                 placeTrapSeq = latestPlaceTrapSeq,
+                openCarcassSeq = latestOpenCarcassSeq,
+                pauseRender = latestPauseRendering,
                 weaponSlot = latestWeaponSlot,
                 toolState = latestToolState,
                 shielding = latestShielding,
@@ -177,6 +188,7 @@ fun FilamentForestSceneView(
                 particles = latestParticles,
                 onSnapshot = latestSnapshotCb,
                 onGather = latestGatherCb,
+                onOpenCarcass = latestOpenCarcassCb,
                 onPerf = latestPerfCb,
             )
         },
@@ -273,6 +285,7 @@ private class FilamentForestHost(
 
     private val framePopups = ArrayList<PendingWorldPopup>(8)
     private val frameRewards = ArrayList<PendingGatherReward>(4)
+    private val frameCarcassOpens = ArrayList<PendingCarcassLootOpen>(2)
 
     // Smooth camera state
     private var camX = sim.pixelX
@@ -287,6 +300,8 @@ private class FilamentForestHost(
     private var inAttackHeavy = false
     private var inPickupSeq = 0
     private var inPlaceTrapSeq = 0
+    private var inOpenCarcassSeq = 0
+    private var inPauseRender = false
     private var inWeaponSlot = 0
     private var inToolState = ToolCombatSnapshot()
     private var inShielding = false
@@ -294,6 +309,7 @@ private class FilamentForestHost(
     private var inParticles = true
     private var snapshotCallback: (WorldHudSnapshot) -> Unit = {}
     private var gatherCallback: (Map<String, Long>, Long, Map<String, Long>, Long, Long, Long, Double) -> Unit = { _, _, _, _, _, _, _ -> }
+    private var openCarcassCallback: (String, String, Map<String, Long>) -> Unit = { _, _, _ -> }
     private var perfCallback: (ScenePerfStats) -> Unit = {}
     private var inputPullCallback: () -> Unit = {}
 
@@ -316,10 +332,15 @@ private class FilamentForestHost(
             if (!isRunning) return
             choreographer.postFrameCallback(this)
 
+            inputPullCallback()
+            if (inPauseRender) {
+                lastFrameNanos = 0L
+                return
+            }
+
             val dtSec = if (lastFrameNanos == 0L) 0.016f else ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f)
             lastFrameNanos = frameTimeNanos
 
-            inputPullCallback()
             sim.step(
                 dtSec = dtSec,
                 joyX = inJoyX,
@@ -329,6 +350,7 @@ private class FilamentForestHost(
                 attackIsHeavy = inAttackHeavy,
                 pickupTriggerSeq = inPickupSeq,
                 placeTrapTriggerSeq = inPlaceTrapSeq,
+                openCarcassTriggerSeq = inOpenCarcassSeq,
                 selectedWeaponSlot = inWeaponSlot,
                 shielding = inShielding,
                 toolState = inToolState,
@@ -348,6 +370,14 @@ private class FilamentForestHost(
                         r.carcassesSkinnedDelta,
                         r.playerDamageTaken,
                     )
+                }
+            }
+
+            frameCarcassOpens.clear()
+            sim.drainPendingCarcassOpens(frameCarcassOpens)
+            if (frameCarcassOpens.isNotEmpty()) {
+                for (c in frameCarcassOpens) {
+                    openCarcassCallback(c.carcassId, c.speciesTitleFa, c.drops)
                 }
             }
 
@@ -485,6 +515,8 @@ private class FilamentForestHost(
         attackHeavy: Boolean,
         pickupSeq: Int,
         placeTrapSeq: Int,
+        openCarcassSeq: Int,
+        pauseRender: Boolean,
         weaponSlot: Int,
         toolState: ToolCombatSnapshot,
         shielding: Boolean,
@@ -492,6 +524,7 @@ private class FilamentForestHost(
         particles: Boolean,
         onSnapshot: (WorldHudSnapshot) -> Unit,
         onGather: (Map<String, Long>, Long, Map<String, Long>, Long, Long, Long, Double) -> Unit,
+        onOpenCarcass: (String, String, Map<String, Long>) -> Unit,
         onPerf: (ScenePerfStats) -> Unit,
     ) {
         inJoyX = joyX
@@ -501,6 +534,8 @@ private class FilamentForestHost(
         inAttackHeavy = attackHeavy
         inPickupSeq = pickupSeq
         inPlaceTrapSeq = placeTrapSeq
+        inOpenCarcassSeq = openCarcassSeq
+        inPauseRender = pauseRender
         inWeaponSlot = weaponSlot
         inToolState = toolState
         inShielding = shielding
@@ -508,6 +543,7 @@ private class FilamentForestHost(
         inParticles = particles
         snapshotCallback = onSnapshot
         gatherCallback = onGather
+        openCarcassCallback = onOpenCarcass
         perfCallback = onPerf
     }
 
