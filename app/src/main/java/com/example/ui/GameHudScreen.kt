@@ -10,7 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,12 +60,9 @@ import com.example.ui.components.HudRadarMinimap
 import com.example.ui.components.HudTargetHealthBar
 import com.example.ui.components.HudVipBadge
 import com.example.ui.theme.HudIvory
-import com.example.ui.theme.ObsidianForest
 import com.example.ui.theme.VazirmatnFontFamily
 import com.example.viewmodel.GameUiSettings
 import com.example.viewmodel.GameViewModel
-
-private enum class HudModalOverlay { NONE, NOTEBOOK, SETTINGS }
 
 /**
  * Approved minimal #F1EDE8 Main Gameplay HUD rendered over the sample forest backdrop image
@@ -80,7 +76,7 @@ fun GameHudScreen(
 ) {
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
 
-    var activeModal by remember { mutableStateOf(HudModalOverlay.NONE) }
+    var activeSubPage by remember { mutableStateOf(GameFullScreenPage.NONE) }
     var autoEnabled by remember { mutableStateOf(false) }
     var designGridActive by remember { mutableStateOf(false) }
     var previewModeIndex by remember { mutableStateOf(0) }
@@ -103,7 +99,7 @@ fun GameHudScreen(
 
     BackHandler {
         when {
-            activeModal != HudModalOverlay.NONE -> activeModal = HudModalOverlay.NONE
+            activeSubPage != GameFullScreenPage.NONE -> activeSubPage = GameFullScreenPage.NONE
             designGridActive -> designGridActive = false
             else -> viewModel.returnToMainMenu()
         }
@@ -188,6 +184,7 @@ fun GameHudScreen(
                 ) {
                     HudVipBadge(
                         scale = scale,
+                        onClick = { viewModel.postHudFeedback("صفحه اختصاصی VIP در مرحله خودش باز می‌شود") },
                         modifier = Modifier.padding(top = 1.dp * scale),
                     )
                     Spacer(modifier = Modifier.width(14.dp * scale))
@@ -201,7 +198,7 @@ fun GameHudScreen(
                         contentDescription = stringResource(R.string.hud_cd_settings),
                         iconSize = 21.dp * scale,
                         testTagName = "hud_settings_button",
-                        onClick = { activeModal = HudModalOverlay.SETTINGS },
+                        onClick = { activeSubPage = GameFullScreenPage.SETTINGS },
                     )
                 }
 
@@ -218,7 +215,7 @@ fun GameHudScreen(
                         contentDescription = stringResource(R.string.hud_cd_notebook),
                         iconSize = 26.dp * scale,
                         testTagName = "hud_notebook_button",
-                        onClick = { activeModal = HudModalOverlay.NOTEBOOK },
+                        onClick = { activeSubPage = GameFullScreenPage.EXPLORER_NOTEBOOK },
                     )
                     HudBareIconButton(
                         iconRes = R.drawable.ic_hud_scroll,
@@ -383,38 +380,28 @@ fun GameHudScreen(
             }
         }
 
-        // Functional overlays wired to Explorer Notebook (#8) and Settings (#7)
+        // Full-screen pages wired to Explorer Notebook (#8) and Settings (#7) (no floating modals)
         AnimatedVisibility(
-            visible = activeModal != HudModalOverlay.NONE,
-            enter = fadeIn() + scaleIn(initialScale = 0.95f),
-            exit = fadeOut() + scaleOut(targetScale = 0.95f),
+            visible = activeSubPage != GameFullScreenPage.NONE,
+            enter = fadeIn(),
+            exit = fadeOut(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(ObsidianForest.copy(alpha = 0.80f))
-                    .clickable { activeModal = HudModalOverlay.NONE }
-                    .safeDrawingPadding()
-                    .padding(10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                when (activeModal) {
-                    HudModalOverlay.NOTEBOOK -> MenuCodexDialog(
-                        profile = profile,
-                        onDismiss = { activeModal = HudModalOverlay.NONE },
-                    )
-                    HudModalOverlay.SETTINGS -> MenuSettingsDialog(
-                        profile = profile,
-                        settings = settings,
-                        onUpdateSettings = { viewModel.updateUiSettings(it) },
-                        onReplayPrologue = {
-                            activeModal = HudModalOverlay.NONE
-                            viewModel.replayPrologue()
-                        },
-                        onDismiss = { activeModal = HudModalOverlay.NONE },
-                    )
-                    HudModalOverlay.NONE -> Unit
-                }
+            when (activeSubPage) {
+                GameFullScreenPage.EXPLORER_NOTEBOOK -> FullScreenExplorerNotebookPage(
+                    profile = profile,
+                    onClose = { activeSubPage = GameFullScreenPage.NONE },
+                )
+                GameFullScreenPage.SETTINGS -> FullScreenSettingsPage(
+                    profile = profile,
+                    settings = settings,
+                    onUpdateSettings = { viewModel.updateUiSettings(it) },
+                    onReplayPrologue = {
+                        activeSubPage = GameFullScreenPage.NONE
+                        viewModel.replayPrologue()
+                    },
+                    onClose = { activeSubPage = GameFullScreenPage.NONE },
+                )
+                GameFullScreenPage.NONE -> Unit
             }
         }
     }

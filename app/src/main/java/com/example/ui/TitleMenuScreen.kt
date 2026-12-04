@@ -3,7 +3,6 @@ package com.example.ui
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -13,18 +12,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,8 +28,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +50,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -65,29 +57,18 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.data.PlayerProfileDoc
-import com.example.game.StoryCatalog
 import com.example.ui.components.ChamferedShape
-import com.example.ui.components.GameCodexWindowFrame
 import com.example.ui.components.GameDustMotesLayer
-import com.example.ui.components.GameImageMedallion
-import com.example.ui.components.GameImageRowPlate
-import com.example.ui.components.GameImageSlider
-import com.example.ui.components.GameImageToggleSwitch
 import com.example.ui.components.GamePrologueSubtitlePlaque
 import com.example.ui.components.GamePulseLoader
-import com.example.ui.components.GameSettingsSlotCard
-import com.example.ui.components.GameSettingsWindowFrame
 import com.example.ui.components.GameTexturedButton
 import com.example.ui.components.TexturedButtonStyle
-import com.example.ui.theme.AmberCopper
 import com.example.ui.theme.BorderCopper
 import com.example.ui.theme.CopperBright
 import com.example.ui.theme.CyanEnergy
 import com.example.ui.theme.HealthCrimson
 import com.example.ui.theme.IvoryCream
 import com.example.ui.theme.ObsidianForest
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.GameUiSettings
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -245,10 +226,10 @@ fun MainMenuScreen(
     onReplayPrologue: () -> Unit = {},
     onSignOut: (() -> Unit)? = null,
 ) {
-    var activeOverlay by remember { mutableStateOf(MenuOverlay.NONE) }
+    var activeSubPage by remember { mutableStateOf(GameFullScreenPage.NONE) }
 
-    if (activeOverlay != MenuOverlay.NONE) {
-        BackHandler { activeOverlay = MenuOverlay.NONE }
+    if (activeSubPage != GameFullScreenPage.NONE) {
+        BackHandler { activeSubPage = GameFullScreenPage.NONE }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -334,7 +315,7 @@ fun MainMenuScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         GameTexturedButton(
-                            onClick = { activeOverlay = MenuOverlay.CODEX },
+                            onClick = { activeSubPage = GameFullScreenPage.EXPLORER_NOTEBOOK },
                             style = TexturedButtonStyle.COPPER,
                             modifier = Modifier
                                 .height(64.dp)
@@ -350,7 +331,7 @@ fun MainMenuScreen(
                         }
 
                         GameTexturedButton(
-                            onClick = { activeOverlay = MenuOverlay.SETTINGS },
+                            onClick = { activeSubPage = GameFullScreenPage.SETTINGS },
                             style = TexturedButtonStyle.COPPER,
                             modifier = Modifier
                                 .height(64.dp)
@@ -370,377 +351,29 @@ fun MainMenuScreen(
         }
 
         AnimatedVisibility(
-            visible = activeOverlay != MenuOverlay.NONE,
-            enter = fadeIn() + scaleIn(initialScale = 0.94f),
-            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+            visible = activeSubPage != GameFullScreenPage.NONE,
+            enter = fadeIn(),
+            exit = fadeOut(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(ObsidianForest.copy(alpha = 0.80f))
-                    .clickable(onClick = { activeOverlay = MenuOverlay.NONE })
-                    .safeDrawingPadding()
-                    .padding(10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                when (activeOverlay) {
-                    MenuOverlay.CODEX -> MenuCodexDialog(profile) { activeOverlay = MenuOverlay.NONE }
-                    MenuOverlay.SETTINGS -> MenuSettingsDialog(
-                        profile = profile,
-                        settings = settings,
-                        onUpdateSettings = onUpdateSettings,
-                        onReplayPrologue = {
-                            activeOverlay = MenuOverlay.NONE
-                            onReplayPrologue()
-                        },
-                        onSignOut = onSignOut?.let { signOut ->
-                            {
-                                activeOverlay = MenuOverlay.NONE
-                                signOut()
-                            }
-                        },
-                        onDismiss = { activeOverlay = MenuOverlay.NONE },
-                    )
-                    MenuOverlay.NONE -> Unit
-                }
+            when (activeSubPage) {
+                GameFullScreenPage.EXPLORER_NOTEBOOK -> FullScreenExplorerNotebookPage(
+                    profile = profile,
+                    onClose = { activeSubPage = GameFullScreenPage.NONE },
+                )
+                GameFullScreenPage.SETTINGS -> FullScreenSettingsPage(
+                    profile = profile,
+                    settings = settings,
+                    onUpdateSettings = onUpdateSettings,
+                    onReplayPrologue = onReplayPrologue,
+                    onSignOut = onSignOut,
+                    onClose = { activeSubPage = GameFullScreenPage.NONE },
+                )
+                GameFullScreenPage.NONE -> Unit
             }
         }
     }
 }
 
-private enum class MenuOverlay { NONE, CODEX, SETTINGS }
-
-/**
- * Hand-painted mossy stone & glowing cyan rune tablet (`ui_panel_codex`) for Story Codex logs.
- */
-@Composable
-fun MenuCodexDialog(profile: PlayerProfileDoc, onDismiss: () -> Unit) {
-    GameCodexWindowFrame(
-        modifier = Modifier
-            .fillMaxHeight(0.92f)
-            .widthIn(max = 760.dp),
-    ) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ui_icon_codex_book),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(26.dp),
-                    )
-                    Text(
-                        text = "دفترچه کاوش • ${profile.unlockedLogs.size} / ${StoryCatalog.dataLogs.size} لوح",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CopperBright,
-                    )
-                }
-                GameImageMedallion(
-                    drawableRes = R.drawable.ui_hud_medallion_close,
-                    contentDescription = "بستن دفترچه کاوش",
-                    size = 42.dp,
-                    onTap = onDismiss,
-                    modifier = Modifier.testTag("close_menu_codex_button"),
-                )
-            }
-
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(StoryCatalog.dataLogs, key = { it.id }) { log ->
-                    val unlocked = log.id in profile.unlockedLogs
-                    GameImageRowPlate(
-                        modifier = Modifier.fillMaxWidth(),
-                        dimmed = !unlocked,
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Image(
-                                painter = painterResource(
-                                    id = if (unlocked) R.drawable.ui_icon_codex_book else R.drawable.ui_icon_lock
-                                ),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .alpha(if (unlocked) 1f else 0.72f),
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = log.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (unlocked) CyanEnergy else TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${log.locationFa} • ${log.actFa}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = AmberCopper,
-                                    )
-                                }
-                                Text(
-                                    text = if (unlocked) log.body else "این لوح هنوز در «${log.locationFa}» مدفون است.",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
-                                    color = if (unlocked) IvoryCream else TextSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Wide 16:9 hammered-copper Settings console (`ui_panel_settings_wide`) with a clean 2-column
- * non-scrolling grid of natural-aspect painted slot plates (`ui_settings_slot`).
- */
-@Composable
-internal fun MenuSettingsDialog(
-    profile: PlayerProfileDoc,
-    settings: GameUiSettings,
-    onUpdateSettings: (GameUiSettings) -> Unit,
-    onReplayPrologue: () -> Unit,
-    onSignOut: (() -> Unit)? = null,
-    onDismiss: () -> Unit,
-) {
-    GameSettingsWindowFrame(
-        modifier = Modifier
-            .fillMaxHeight(0.92f)
-            .widthIn(max = 760.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ui_icon_settings),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Text(
-                        text = if (onSignOut != null) "تنظیمات و حساب کاوشگر" else "تنظیمات بازی",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CopperBright,
-                    )
-                }
-                GameImageMedallion(
-                    drawableRes = R.drawable.ui_hud_medallion_close,
-                    contentDescription = "بستن تنظیمات",
-                    size = 42.dp,
-                    onTap = onDismiss,
-                    modifier = Modifier.testTag("close_settings_button"),
-                )
-            }
-
-            // Non-scrolling 2x2 Grid inside the wide console
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-            ) {
-                // Row 1: Toggle switches
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SettingSwitchSlot(
-                        modifier = Modifier.weight(1f),
-                        iconRes = R.drawable.ui_icon_haptics,
-                        title = "لرزش لمسی دکمه‌ها",
-                        checked = settings.hapticsEnabled,
-                        onCheckedChange = { onUpdateSettings(settings.copy(hapticsEnabled = it)) },
-                    )
-                    SettingSwitchSlot(
-                        modifier = Modifier.weight(1f),
-                        iconRes = R.drawable.ui_icon_particles,
-                        title = "ذرات و نور محیطی",
-                        checked = settings.ambientParticles,
-                        onCheckedChange = { onUpdateSettings(settings.copy(ambientParticles = it)) },
-                    )
-                }
-
-                // Row 2: HUD Opacity slider + Local save / Prologue replay
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    GameSettingsSlotCard(modifier = Modifier.weight(1f)) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "شفافیت HUD",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    color = TextPrimary,
-                                )
-                                Text(
-                                    text = "${(settings.hudOpacity * 100).toInt()}٪",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    color = CyanEnergy,
-                                )
-                            }
-                            GameImageSlider(
-                                value = settings.hudOpacity,
-                                onValueChange = { onUpdateSettings(settings.copy(hudOpacity = it)) },
-                                valueRange = 0.5f..1.0f,
-                            )
-                        }
-                    }
-
-                    GameSettingsSlotCard(modifier = Modifier.weight(1f)) {
-                        if (onSignOut != null) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = profile.displayName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                GameTexturedButton(
-                                    onClick = onSignOut,
-                                    style = TexturedButtonStyle.COPPER,
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("sign_out_button"),
-                                ) {
-                                    Text("خروج", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.ui_icon_save),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Text(
-                                        text = "ذخیره‌ی محلی",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                                        color = TextPrimary,
-                                        maxLines = 2,
-                                    )
-                                }
-                                GameTexturedButton(
-                                    onClick = onReplayPrologue,
-                                    style = TexturedButtonStyle.COPPER,
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("replay_prologue_button"),
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.ui_icon_play),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                    Text("مقدمه", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingSwitchSlot(
-    @DrawableRes iconRes: Int,
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    GameSettingsSlotCard(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(22.dp),
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            GameImageToggleSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                switchHeight = 25.dp,
-            )
-        }
-    }
-}
 
 @Composable
 fun ForestKeyArtBackdrop(showParticles: Boolean = true) {
