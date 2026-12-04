@@ -1,3 +1,18 @@
 <resources>
     <string name="app_name">پیکسل</string>
+    <string name="menu_explorer_notebook">دفترچه کاوش</string>
+    <string name="hud_cd_settings">تنظیمات</string>
+    <string name="hud_cd_vip">نشان کاربر ویژه</string>
+    <string name="hud_cd_radar">نقشه راداری</string>
+    <string name="hud_cd_notebook">دفترچه کاوش</string>
+    <string name="hud_cd_missions">مأموریت‌ها</string>
+    <string name="hud_cd_design">حالت دیزاین و گرید</string>
+    <string name="hud_cd_workshop">ساخت کارگاه</string>
+    <string name="hud_cd_auto">حالت خودکار</string>
+    <string name="hud_cd_backpack">کوله‌پشتی</string>
+    <string name="hud_cd_craft">ساخت وسایل</string>
+    <string name="hud_cd_shop">فروشگاه</string>
+    <string name="hud_cd_switch_weapon">تعویض سلاح</string>
+    <string name="hud_cd_pickup_hand">برداشت دستی</string>
+    <string name="hud_cd_attack_harvest">حمله یا برداشت</string>
 </resources>

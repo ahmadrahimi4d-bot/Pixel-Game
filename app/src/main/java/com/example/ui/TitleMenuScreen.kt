@@ -346,7 +346,7 @@ fun MainMenuScreen(
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.size(22.dp),
                             )
-                            Text("کدکس", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("دفترچه کاوش", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
 
                         GameTexturedButton(
@@ -437,14 +437,14 @@ fun MenuCodexDialog(profile: PlayerProfileDoc, onDismiss: () -> Unit) {
                         modifier = Modifier.size(26.dp),
                     )
                     Text(
-                        text = "کدکس پالسِ خاموش • ${profile.unlockedLogs.size} / ${StoryCatalog.dataLogs.size} لوح",
+                        text = "دفترچه کاوش • ${profile.unlockedLogs.size} / ${StoryCatalog.dataLogs.size} لوح",
                         style = MaterialTheme.typography.titleMedium,
                         color = CopperBright,
                     )
                 }
                 GameImageMedallion(
                     drawableRes = R.drawable.ui_hud_medallion_close,
-                    contentDescription = "بستن کدکس",
+                    contentDescription = "بستن دفترچه کاوش",
                     size = 42.dp,
                     onTap = onDismiss,
                     modifier = Modifier.testTag("close_menu_codex_button"),
@@ -516,12 +516,12 @@ fun MenuCodexDialog(profile: PlayerProfileDoc, onDismiss: () -> Unit) {
  * non-scrolling grid of natural-aspect painted slot plates (`ui_settings_slot`).
  */
 @Composable
-private fun MenuSettingsDialog(
+internal fun MenuSettingsDialog(
     profile: PlayerProfileDoc,
     settings: GameUiSettings,
     onUpdateSettings: (GameUiSettings) -> Unit,
     onReplayPrologue: () -> Unit,
-    onSignOut: (() -> Unit)?,
+    onSignOut: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     GameSettingsWindowFrame(
