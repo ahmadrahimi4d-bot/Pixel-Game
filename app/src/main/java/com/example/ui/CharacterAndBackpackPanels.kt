@@ -6,11 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,9 +23,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -48,6 +47,7 @@ import com.example.ui.components.BackpackActionButton
 import com.example.ui.components.ChamferedHudSurface
 import com.example.ui.components.CharacterBackpackSlotBox
 import com.example.ui.components.HudOutlinedText
+import com.example.ui.components.OrbitalPedestalLayer
 import com.example.ui.components.PixelOrbitalPedestal
 import com.example.ui.components.SlantedHudMetricBar
 import com.example.ui.components.resolveCharacterBackpackItemIcon
@@ -89,14 +89,14 @@ fun CharacterWindowPanel(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .padding(horizontal = 16.dp * scale, vertical = 10.dp * scale)
+            .padding(horizontal = 14.dp * scale, vertical = 10.dp * scale)
             .testTag("character_window_panel"),
     ) {
-        // Header above HP bar: Level (Left) <-> Name + Pencil (Right)
+        // Header above HP bar: Level (Left) <-> [Pencil + Player Name] (Right)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp * scale),
+                .height(22.dp * scale),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -105,216 +105,233 @@ fun CharacterWindowPanel(
                 style = TextStyle(
                     fontFamily = VazirmatnFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = (15f * scale).sp,
+                    fontSize = (10.8f * scale).sp,
                 ),
                 color = HudIvory,
-                outlineWidthDp = 1.5.dp * scale,
+                outlineColor = Color(0x9E080A0D),
+                outlineWidthDp = 0.75.dp * scale,
                 layoutDirection = LayoutDirection.Rtl,
                 modifier = Modifier.testTag("character_level_label"),
             )
 
             Row(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
                     .clickable(
                         interactionSource = editInteraction,
-                        indication = ripple(bounded = false, radius = 24.dp),
+                        indication = ripple(bounded = false, radius = 20.dp),
                     ) {
                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEditNameClick()
                     }
-                    .padding(horizontal = 4.dp * scale)
+                    .padding(horizontal = 3.dp * scale, vertical = 2.dp * scale)
                     .testTag("edit_player_name_button"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
+                horizontalArrangement = Arrangement.spacedBy(5.dp * scale),
             ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_cb_pencil),
+                    contentDescription = stringResource(R.string.cb_cd_edit_name),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(10.5.dp * scale),
+                )
                 HudOutlinedText(
                     text = profile.displayName.ifBlank { "پیکسل" },
                     style = TextStyle(
                         fontFamily = VazirmatnFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = (15f * scale).sp,
+                        fontSize = (11.2f * scale).sp,
                     ),
                     color = HudIvory,
-                    outlineWidthDp = 1.5.dp * scale,
+                    outlineColor = Color(0x9E080A0D),
+                    outlineWidthDp = 0.75.dp * scale,
                     layoutDirection = LayoutDirection.Rtl,
-                )
-                Image(
-                    painter = painterResource(id = R.drawable.ic_cb_pencil),
-                    contentDescription = stringResource(R.string.cb_cd_edit_name),
-                    colorFilter = ColorFilter.tint(HudIvory.copy(alpha = 0.94f)),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(14.dp * scale),
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(3.dp * scale))
+        Spacer(modifier = Modifier.height(4.dp * scale))
 
         // Red Slanted HP Bar + Thin #F1EDE8 XP Bar Underneath
         SlantedHudMetricBar(
             ratio = hpRatio,
             fillColor = HudPlayerHpRed,
             highlightColor = Color(0xFFDE5E60),
-            slant = 8.dp * scale,
+            slant = 7.5.dp * scale,
             rightValueOrLabelText = "${toPersianDigits(hp)} / ${toPersianDigits(maxHp)}",
             scale = scale,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(17.dp * scale)
+                .height(13.5.dp * scale)
                 .testTag("character_hp_bar"),
         )
 
-        Spacer(modifier = Modifier.height(3.dp * scale))
+        Spacer(modifier = Modifier.height(2.5.dp * scale))
 
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = 9.dp * scale)
-                .height(2.5.dp * scale)
+                .padding(end = 7.5.dp * scale)
+                .height(2.dp * scale)
                 .testTag("character_xp_bar"),
         ) {
-            drawRect(color = Color(0xDC14181D))
+            drawRect(color = Color(0xC814181D))
             if (xpProgress > 0f) {
                 drawRect(color = HudIvory, size = Size(size.width * xpProgress, size.height))
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp * scale))
+        Spacer(modifier = Modifier.height(7.dp * scale))
 
         // Middle Showcase Row: 3 Tool Slots (Left) + Pixel Character (Center) + 2 Weapon Slots (Right)
-        val slotSize = 54.dp * scale
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left: 3 Tool Slots
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp * scale),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            val slotSize = minOf(46.dp * scale, ((maxHeight - 22.dp * scale) / 3f).coerceAtLeast(30.dp))
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                for (toolIdx in 0 until 3) {
-                    val itemId = profile.slottedToolIds.getOrNull(toolIdx)?.takeIf { it.isNotBlank() }
-                    val entry = itemId?.let { inventoryById[it] }
-                    val def = itemId?.let { GameItemCatalog.getItem(it) }
-                    val durFrac = if (entry != null && def != null && def.hasDurability) {
-                        (entry.durability.toFloat() / def.maxDurability.coerceAtLeast(1L)).coerceIn(0f, 1f)
-                    } else null
-                    CharacterBackpackSlotBox(
-                        unlocked = true,
-                        selected = itemId != null && itemId == profile.equippedToolId,
-                        iconRes = itemId?.let { resolveCharacterBackpackItemIcon(it) },
-                        iconDescription = def?.titleFa,
-                        durabilityFraction = durFrac,
-                        quantity = null,
-                        scale = scale,
-                        testTagName = "character_tool_slot_$toolIdx",
-                        onClick = { onToolSlotClick(toolIdx, itemId) },
-                        modifier = Modifier.size(slotSize),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp * scale))
-
-            // Center: Pixel Character + 4-Arc Diamond Pedestal
-            ChamferedHudSurface(
-                chamfer = 10.dp * scale,
-                fillColor = Color(0x730D1217),
-                outerBorderColor = HudIvory.copy(alpha = 0.14f),
-                outerBorderWidth = 1.dp,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("character_showcase_chamber"),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 10.dp * scale, vertical = 8.dp * scale),
+                // Left: 3 Tool Slots
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp * scale),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    PixelOrbitalPedestal(
-                        scale = scale,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(0.76f)
-                            .height(26.dp * scale)
-                            .padding(bottom = 2.dp * scale),
-                    )
-                    Image(
-                        painter = painterResource(id = R.drawable.img_pixel_character),
-                        contentDescription = stringResource(R.string.cb_cd_pixel_character),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxHeight(0.92f)
-                            .padding(bottom = 8.dp * scale),
-                    )
+                    for (toolIdx in 0 until 3) {
+                        val itemId = profile.slottedToolIds.getOrNull(toolIdx)?.takeIf { it.isNotBlank() }
+                        val entry = itemId?.let { inventoryById[it] }
+                        val def = itemId?.let { GameItemCatalog.getItem(it) }
+                        val durFrac = if (entry != null && def != null && def.hasDurability) {
+                            (entry.durability.toFloat() / def.maxDurability.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                        } else null
+                        CharacterBackpackSlotBox(
+                            unlocked = true,
+                            selected = itemId != null && itemId == profile.equippedToolId,
+                            iconRes = itemId?.let { resolveCharacterBackpackItemIcon(it) },
+                            iconDescription = def?.titleFa,
+                            durabilityFraction = durFrac,
+                            quantity = null,
+                            scale = scale,
+                            testTagName = "character_tool_slot_$toolIdx",
+                            onClick = { onToolSlotClick(toolIdx, itemId) },
+                            modifier = Modifier.size(slotSize),
+                        )
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.width(12.dp * scale))
+                Spacer(modifier = Modifier.width(10.dp * scale))
 
-            // Right: 2 Weapon Slots
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp * scale),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                for (weaponIdx in 0 until 2) {
-                    val itemId = profile.slottedWeaponSlots.getOrNull(weaponIdx)?.takeIf { it.isNotBlank() }
-                    val entry = itemId?.let { inventoryById[it] }
-                    val def = itemId?.let { GameItemCatalog.getItem(it) }
-                    val durFrac = if (entry != null && def != null && def.hasDurability) {
-                        (entry.durability.toFloat() / def.maxDurability.coerceAtLeast(1L)).coerceIn(0f, 1f)
-                    } else null
-                    CharacterBackpackSlotBox(
-                        unlocked = true,
-                        selected = itemId != null && itemId == profile.equippedWeaponId,
-                        iconRes = itemId?.let { resolveCharacterBackpackItemIcon(it) },
-                        iconDescription = def?.titleFa,
-                        durabilityFraction = durFrac,
-                        quantity = null,
-                        scale = scale,
-                        testTagName = "character_weapon_slot_$weaponIdx",
-                        onClick = { onWeaponSlotClick(weaponIdx, itemId) },
-                        modifier = Modifier.size(slotSize),
-                    )
+                // Center: Translucent Character Chamber + Pixel + Dual-Layer Orbital Pedestal
+                ChamferedHudSurface(
+                    chamfer = 8.dp * scale,
+                    fillColor = Color(0x360D1217),
+                    outerBorderColor = HudIvory.copy(alpha = 0.14f),
+                    outerBorderWidth = 0.9.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("character_showcase_chamber"),
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp * scale, vertical = 5.dp * scale),
+                    ) {
+                        val pedestalWidth = minOf(maxWidth * 0.78f, 150.dp * scale)
+                        val pedestalHeight = 28.dp * scale
+
+                        PixelOrbitalPedestal(
+                            scale = scale,
+                            layer = OrbitalPedestalLayer.BACK,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 3.dp * scale)
+                                .size(width = pedestalWidth, height = pedestalHeight),
+                        )
+
+                        Image(
+                            painter = painterResource(id = R.drawable.img_pixel_character),
+                            contentDescription = stringResource(R.string.cb_cd_pixel_character),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxHeight(0.95f)
+                                .padding(bottom = 14.dp * scale),
+                        )
+
+                        PixelOrbitalPedestal(
+                            scale = scale,
+                            layer = OrbitalPedestalLayer.FRONT,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 3.dp * scale)
+                                .size(width = pedestalWidth, height = pedestalHeight),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp * scale))
+
+                // Right: 2 Weapon Slots
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp * scale),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    for (weaponIdx in 0 until 2) {
+                        val itemId = profile.slottedWeaponSlots.getOrNull(weaponIdx)?.takeIf { it.isNotBlank() }
+                        val entry = itemId?.let { inventoryById[it] }
+                        val def = itemId?.let { GameItemCatalog.getItem(it) }
+                        val durFrac = if (entry != null && def != null && def.hasDurability) {
+                            (entry.durability.toFloat() / def.maxDurability.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                        } else null
+                        CharacterBackpackSlotBox(
+                            unlocked = true,
+                            selected = itemId != null && itemId == profile.equippedWeaponId,
+                            iconRes = itemId?.let { resolveCharacterBackpackItemIcon(it) },
+                            iconDescription = def?.titleFa,
+                            durabilityFraction = durFrac,
+                            quantity = null,
+                            scale = scale,
+                            testTagName = "character_weapon_slot_$weaponIdx",
+                            onClick = { onWeaponSlotClick(weaponIdx, itemId) },
+                            modifier = Modifier.size(slotSize),
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp * scale))
+        Spacer(modifier = Modifier.height(7.dp * scale))
 
         // Bottom Bars: 1. Energy Bar, 2. Oil Bar
         SlantedHudMetricBar(
             ratio = energyRatio,
             fillColor = Color(0xFF329FB8),
             highlightColor = Color(0xFF6DCADF),
-            slant = 8.dp * scale,
+            slant = 7.5.dp * scale,
             leftValueText = "${toPersianDigits(energy)} / ${toPersianDigits(maxEnergy)}",
             rightValueOrLabelText = stringResource(R.string.cb_label_energy),
             scale = scale,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(18.dp * scale)
+                .height(13.5.dp * scale)
                 .testTag("character_energy_bar"),
         )
 
-        Spacer(modifier = Modifier.height(7.dp * scale))
+        Spacer(modifier = Modifier.height(6.dp * scale))
 
         SlantedHudMetricBar(
             ratio = oilRatio,
             fillColor = Color(0xFFC88B2B),
             highlightColor = Color(0xFFE7B65E),
-            slant = 8.dp * scale,
+            slant = 7.5.dp * scale,
             leftValueText = "${toPersianDigits(oil)} / ${toPersianDigits(100)}",
             rightValueOrLabelText = stringResource(R.string.cb_label_oil),
             scale = scale,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(18.dp * scale)
+                .height(13.5.dp * scale)
                 .testTag("character_oil_bar"),
         )
     }
@@ -347,58 +364,57 @@ fun BackpackWindowPanel(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .padding(horizontal = 16.dp * scale, vertical = 10.dp * scale)
+            .padding(horizontal = 14.dp * scale, vertical = 10.dp * scale)
             .testTag("backpack_window_panel"),
     ) {
         // Unified Top Header Row: Left = Silver FG Coin Capsule, Right = "کوله‌پشتی" + Bare Sort Icon
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp * scale),
+                .height(22.dp * scale),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Coin Capsule with Silver FG Coin
             ChamferedHudSurface(
-                chamfer = 7.dp * scale,
-                fillColor = Color(0xE110141A),
-                outerBorderColor = HudIvory.copy(alpha = 0.38f),
-                outerBorderWidth = 1.1.dp,
-                innerBorderColor = HudIvory.copy(alpha = 0.10f),
+                chamfer = 5.5.dp * scale,
+                fillColor = Color(0xCC10141A),
+                outerBorderColor = HudIvory.copy(alpha = 0.36f),
+                outerBorderWidth = 0.95.dp,
+                innerBorderColor = HudIvory.copy(alpha = 0.08f),
                 modifier = Modifier
-                    .height(28.dp * scale)
+                    .height(20.dp * scale)
                     .testTag("backpack_coin_capsule"),
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .padding(horizontal = 9.dp * scale),
+                            .padding(horizontal = 7.dp * scale),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp * scale),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_coin_fg_silver),
                             contentDescription = stringResource(R.string.cb_cd_coin),
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(18.dp * scale),
+                            modifier = Modifier.size(13.5.dp * scale),
                         )
                         HudOutlinedText(
                             text = toPersianDigits(profile.coins.toInt().coerceAtLeast(0)),
                             style = TextStyle(
                                 fontFamily = VazirmatnFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = (13.5f * scale).sp,
+                                fontSize = (10f * scale).sp,
                             ),
                             color = HudIvory,
-                            outlineWidthDp = 1.3.dp * scale,
+                            outlineColor = Color(0x9E080A0D),
+                            outlineWidthDp = 0.7.dp * scale,
                             layoutDirection = LayoutDirection.Ltr,
                         )
                     }
                 }
             }
 
-            // Title + Bare Sort Icon (no circle background)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
@@ -408,53 +424,55 @@ fun BackpackWindowPanel(
                     style = TextStyle(
                         fontFamily = VazirmatnFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = (17f * scale).sp,
+                        fontSize = (12.0f * scale).sp,
                     ),
                     color = HudIvory,
-                    outlineWidthDp = 1.5.dp * scale,
+                    outlineColor = Color(0x9E080A0D),
+                    outlineWidthDp = 0.8.dp * scale,
                     layoutDirection = LayoutDirection.Rtl,
                 )
 
                 Box(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clickable(
                             interactionSource = sortInteraction,
-                            indication = ripple(bounded = false, radius = 24.dp),
+                            indication = ripple(bounded = false, radius = 20.dp),
                         ) {
                             if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSortClick()
                         }
+                        .padding(2.dp * scale)
                         .testTag("sort_backpack_button"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_cb_sort),
                         contentDescription = stringResource(R.string.cb_cd_sort),
-                        colorFilter = ColorFilter.tint(HudIvory.copy(alpha = 0.96f)),
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(18.dp * scale),
+                        modifier = Modifier
+                            .size(13.5.dp * scale)
+                            .scale(scaleX = -1f, scaleY = 1f),
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp * scale))
+        Spacer(modifier = Modifier.height(6.dp * scale))
 
-        // 5x5 Minimal Grid (First 10 unlocked at start, remaining 15 darker locked without lock icon)
+        // 5x5 Minimal Grid (Edge-to-edge widescreen chamfered cells; 10 unlocked + 15 darkened locked)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .testTag("backpack_5x5_grid"),
-            verticalArrangement = Arrangement.spacedBy(7.dp * scale),
+            verticalArrangement = Arrangement.spacedBy(5.5.dp * scale),
         ) {
             for (row in 0 until 5) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp * scale),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
                 ) {
                     for (col in 0 until 5) {
                         val slotIdx = row * 5 + col
@@ -478,15 +496,14 @@ fun BackpackWindowPanel(
                             onClick = { onSlotClick(slotIdx, entry, unlocked) },
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight()
-                                .aspectRatio(1.12f, matchHeightConstraintsFirst = true),
+                                .fillMaxHeight(),
                         )
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp * scale))
+        Spacer(modifier = Modifier.height(7.dp * scale))
 
         // 4 Bottom Action Buttons (Strictly Right-to-Left order: استفاده <- تقسیم <- پاک کردن <- افزایش فضا)
         val canUseOrDelete = selectedEntry != null
@@ -496,9 +513,9 @@ fun BackpackWindowPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp * scale)
+                .height(26.dp * scale)
                 .testTag("backpack_action_buttons_row"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp * scale),
+            horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BackpackActionButton(
