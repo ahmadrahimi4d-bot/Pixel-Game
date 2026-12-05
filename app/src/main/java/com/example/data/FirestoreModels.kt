@@ -28,7 +28,7 @@ data class PlayerProfileDoc(
     val equippedToolId: String = "",
     val slottedToolIds: List<String> = emptyList(),
     val slottedWeaponSlots: List<String> = listOf("wooden_club", "", ""),
-    val backpackCapacity: Int = 25,
+    val backpackCapacity: Int = 10,
     val prologueSeen: Boolean = false,
     val riverBridgeBuilt: Boolean = false,
     val repairedPortals: List<String> = listOf("FOREST"),

@@ -1,0 +1,726 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.GameRepository
+import com.example.data.InventoryEntryDoc
+import com.example.data.PlayerProfileDoc
+import com.example.game.GameItemCatalog
+import com.example.ui.components.ChamferedHudSurface
+import com.example.ui.components.HudOutlinedText
+import com.example.ui.theme.HudIvory
+import com.example.ui.theme.LocalGameHapticsEnabled
+import com.example.ui.theme.VazirmatnFontFamily
+import com.example.viewmodel.GameViewModel
+
+enum class CharacterHubTab(
+    val titleFa: String,
+    @DrawableRes val iconRes: Int,
+    val testTagName: String,
+) {
+    BACKPACK("کوله‌پشتی", R.drawable.ic_hud_backpack, "hub_tab_backpack"),
+    CRAFT("ساخت وسایل", R.drawable.ic_hud_craft, "hub_tab_craft"),
+    WORKSHOP("ساخت کارگاه", R.drawable.ic_hud_workshop, "hub_tab_workshop"),
+    MISSIONS("مأموریت‌ها", R.drawable.ic_hud_scroll, "hub_tab_missions"),
+    SHOP("فروشگاه", R.drawable.ic_hud_shop, "hub_tab_shop"),
+}
+
+@Composable
+fun CharacterBackpackHubScreen(
+    profile: PlayerProfileDoc,
+    initialTab: CharacterHubTab,
+    viewModel: GameViewModel,
+    onClose: () -> Unit,
+) {
+    val inventory by viewModel.inventory.collectAsStateWithLifecycle()
+    val hud by viewModel.hudState.collectAsStateWithLifecycle()
+
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+    var selectedSlotIndex by remember { mutableStateOf<Int?>(null) }
+    var showNameEditor by remember { mutableStateOf(false) }
+
+    val slottedSet = remember(profile.slottedToolIds, profile.slottedWeaponSlots) {
+        (profile.slottedToolIds + profile.slottedWeaponSlots.filter { it.isNotBlank() }).toSet()
+    }
+
+    val inventoryById = remember(inventory) {
+        val map = LinkedHashMap<String, InventoryEntryDoc>()
+        inventory.forEach { entry ->
+            if (entry.quantity > 0L && !map.containsKey(entry.itemId)) {
+                map[entry.itemId] = entry
+            }
+        }
+        map
+    }
+
+    val backpackSlots = remember(inventory, slottedSet, profile.backpackCapacity) {
+        val cap = profile.backpackCapacity.coerceIn(
+            GameRepository.BASE_BACKPACK_CAPACITY,
+            GameRepository.MAX_BACKPACK_CAPACITY,
+        )
+        val map = LinkedHashMap<Int, InventoryEntryDoc>()
+        inventory.forEach { entry ->
+            if (entry.quantity > 0L && !slottedSet.contains(entry.itemId) && entry.slotIndex in 0 until cap) {
+                map[entry.slotIndex] = entry
+            }
+        }
+        map
+    }
+
+    BackHandler {
+        if (showNameEditor) {
+            showNameEditor = false
+        } else {
+            onClose()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("character_backpack_fullscreen_hub"),
+    ) {
+        // Fixed static scenic backdrop image (always remains fixed beneath the full-screen window)
+        Image(
+            painter = painterResource(id = R.drawable.img_forest_menu_backdrop),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Full-screen translucent obsidian-slate glass overlay
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xCE0B1015), Color(0xDA090D12)),
+                    )
+                ),
+        )
+
+        // Physical LTR frame matching exact PDF left-to-right arrangement
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding(),
+            ) {
+                val scale = (maxHeight / 380.dp).coerceIn(0.84f, 1.32f)
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    // Left Vertical Tab Rail (Close X + 5 vertical tabs)
+                    LeftVerticalTabRail(
+                        activeTab = activeTab,
+                        scale = scale,
+                        onClose = onClose,
+                        onSelectTab = { activeTab = it },
+                    )
+
+                    // Vertical Divider between Rail & Content
+                    VerticalDiamondDivider(diamondRadius = 3.2.dp * scale)
+
+                    // Main Content Area
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    ) {
+                        when (activeTab) {
+                            CharacterHubTab.BACKPACK -> {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    // Left Panel: Character Window
+                                    CharacterWindowPanel(
+                                        profile = profile,
+                                        inventoryById = inventoryById,
+                                        scale = scale,
+                                        onEditNameClick = { showNameEditor = true },
+                                        onToolSlotClick = { _, itemId ->
+                                            if (itemId != null) {
+                                                viewModel.unslotEquipmentItem(itemId)
+                                                viewModel.postHudFeedback("${GameItemCatalog.titleOf(itemId)} به کوله‌پشتی بازگشت")
+                                            }
+                                        },
+                                        onWeaponSlotClick = { _, itemId ->
+                                            if (itemId != null) {
+                                                viewModel.unslotEquipmentItem(itemId)
+                                                viewModel.postHudFeedback("${GameItemCatalog.titleOf(itemId)} به کوله‌پشتی بازگشت")
+                                            }
+                                        },
+                                        modifier = Modifier.weight(0.51f),
+                                    )
+
+                                    VerticalDiamondDivider(diamondRadius = 3.8.dp * scale)
+
+                                    // Right Panel: Backpack Window
+                                    BackpackWindowPanel(
+                                        profile = profile,
+                                        backpackSlots = backpackSlots,
+                                        selectedSlotIndex = selectedSlotIndex,
+                                        scale = scale,
+                                        onSortClick = {
+                                            selectedSlotIndex = null
+                                            viewModel.sortBackpackInventory()
+                                        },
+                                        onSlotClick = { slotIdx, entry, unlocked ->
+                                            if (!unlocked) {
+                                                viewModel.postHudFeedback("این خانه قفل است — با «افزایش فضا» باز می‌شود")
+                                            } else {
+                                                selectedSlotIndex = if (selectedSlotIndex == slotIdx) null else slotIdx
+                                                if (entry != null) {
+                                                    val def = GameItemCatalog.getItem(entry.itemId)
+                                                    val subtitle = if (def != null && def.hasDurability) {
+                                                        "${def.titleFa} • دوام ${entry.durability}/${def.maxDurability}"
+                                                    } else {
+                                                        "${GameItemCatalog.titleOf(entry.itemId)} (×${entry.quantity})"
+                                                    }
+                                                    viewModel.postHudFeedback(subtitle)
+                                                }
+                                            }
+                                        },
+                                        onUseClick = {
+                                            val entry = selectedSlotIndex?.let { backpackSlots[it] }
+                                            if (entry == null) {
+                                                viewModel.postHudFeedback("ابتدا یک آیتم از کوله‌پشتی انتخاب کنید")
+                                            } else {
+                                                val key = entry.id.ifBlank { entry.itemId }
+                                                selectedSlotIndex = null
+                                                viewModel.useBackpackEntry(key)
+                                            }
+                                        },
+                                        onSplitClick = {
+                                            val entry = selectedSlotIndex?.let { backpackSlots[it] }
+                                            if (entry == null) {
+                                                viewModel.postHudFeedback("ابتدا یک آیتم قابل تقسیم انتخاب کنید")
+                                            } else {
+                                                val key = entry.id.ifBlank { entry.itemId }
+                                                viewModel.splitBackpackSlot(key)
+                                            }
+                                        },
+                                        onDeleteClick = {
+                                            val entry = selectedSlotIndex?.let { backpackSlots[it] }
+                                            if (entry == null) {
+                                                viewModel.postHudFeedback("ابتدا یک آیتم برای حذف انتخاب کنید")
+                                            } else {
+                                                val key = entry.id.ifBlank { entry.itemId }
+                                                selectedSlotIndex = null
+                                                viewModel.deleteBackpackEntry(key)
+                                            }
+                                        },
+                                        onExpandClick = { viewModel.expandBackpackCapacity() },
+                                        modifier = Modifier.weight(0.49f),
+                                    )
+                                }
+                            }
+
+                            CharacterHubTab.CRAFT,
+                            CharacterHubTab.WORKSHOP,
+                            CharacterHubTab.MISSIONS,
+                            CharacterHubTab.SHOP -> {
+                                HubTabStagePlaceholder(
+                                    tab = activeTab,
+                                    scale = scale,
+                                    onSwitchToBackpack = { activeTab = CharacterHubTab.BACKPACK },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Inline non-blocking feedback pill
+                AnimatedVisibility(
+                    visible = hud.feedbackMessage != null,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp * scale),
+                ) {
+                    ChamferedHudSurface(
+                        chamfer = 7.dp,
+                        fillColor = Color(0xE810151B),
+                        outerBorderColor = HudIvory.copy(alpha = 0.42f),
+                        outerBorderWidth = 1.dp,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .testTag("hub_feedback_pill"),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            HudOutlinedText(
+                                text = hud.feedbackMessage ?: "",
+                                style = TextStyle(
+                                    fontFamily = VazirmatnFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp,
+                                ),
+                                color = HudIvory,
+                                layoutDirection = LayoutDirection.Rtl,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Player Rename Overlay (triggered by Pencil / Name tap)
+        if (showNameEditor) {
+            PlayerRenameOverlay(
+                currentName = profile.displayName.ifBlank { "پیکسل" },
+                onDismiss = { showNameEditor = false },
+                onConfirm = { nextName ->
+                    showNameEditor = false
+                    viewModel.renamePlayer(nextName)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LeftVerticalTabRail(
+    activeTab: CharacterHubTab,
+    scale: Float,
+    onClose: () -> Unit,
+    onSelectTab: (CharacterHubTab) -> Unit,
+) {
+    val hapticsEnabled = LocalGameHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val closeInteraction = remember { MutableInteractionSource() }
+
+    Column(
+        modifier = Modifier
+            .width(58.dp * scale)
+            .fillMaxHeight()
+            .background(Color(0x6E080B0F))
+            .padding(vertical = 8.dp * scale)
+            .testTag("character_backpack_tab_rail"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Top-Left Bare Close X (NO circular background)
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clickable(
+                    interactionSource = closeInteraction,
+                    indication = ripple(bounded = false, radius = 24.dp),
+                ) {
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClose()
+                }
+                .testTag("close_character_backpack_button"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_cb_close),
+                contentDescription = stringResource(R.string.cb_cd_close),
+                colorFilter = ColorFilter.tint(HudIvory.copy(alpha = 0.96f)),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(19.dp * scale),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp * scale))
+
+        Box(
+            modifier = Modifier
+                .width(30.dp * scale)
+                .height(1.dp)
+                .background(HudIvory.copy(alpha = 0.16f)),
+        )
+
+        Spacer(modifier = Modifier.height(8.dp * scale))
+
+        // 5 Vertical Tabs evenly spaced
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CharacterHubTab.entries.forEach { tab ->
+                val selected = tab == activeTab
+                val tabInteraction = remember(tab) { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(
+                            interactionSource = tabInteraction,
+                            indication = ripple(bounded = false, radius = 24.dp),
+                        ) {
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectTab(tab)
+                        }
+                        .testTag(tab.testTagName),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        ChamferedHudSurface(
+                            chamfer = 7.dp * scale,
+                            fillColor = Color(0xE1272F38),
+                            outerBorderColor = HudIvory.copy(alpha = 0.88f),
+                            outerBorderWidth = 1.4.dp,
+                            innerBorderColor = HudIvory.copy(alpha = 0.28f),
+                            modifier = Modifier.size(40.dp * scale),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Image(
+                                    painter = painterResource(id = tab.iconRes),
+                                    contentDescription = tab.titleFa,
+                                    colorFilter = ColorFilter.tint(HudIvory),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(23.dp * scale),
+                                )
+                            }
+                        }
+                        Canvas(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(7.dp * scale),
+                        ) {
+                            val r = size.minDimension * 0.48f
+                            val cx = size.width
+                            val cy = size.height / 2f
+                            val d = Path().apply {
+                                moveTo(cx, cy - r)
+                                lineTo(cx + r, cy)
+                                lineTo(cx, cy + r)
+                                lineTo(cx - r, cy)
+                                close()
+                            }
+                            drawPath(d, color = HudIvory)
+                        }
+                    } else {
+                        Image(
+                            painter = painterResource(id = tab.iconRes),
+                            contentDescription = tab.titleFa,
+                            colorFilter = ColorFilter.tint(HudIvory.copy(alpha = 0.56f)),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(22.dp * scale),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalDiamondDivider(diamondRadius: androidx.compose.ui.unit.Dp) {
+    Canvas(
+        modifier = Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .padding(vertical = 12.dp),
+    ) {
+        val x = size.width / 2f
+        val cy = size.height / 2f
+        drawLine(
+            color = HudIvory.copy(alpha = 0.22f),
+            start = Offset(x, 0f),
+            end = Offset(x, size.height),
+            strokeWidth = 1.dp.toPx(),
+        )
+        val r = diamondRadius.toPx()
+        val diamond = Path().apply {
+            moveTo(x, cy - r)
+            lineTo(x + r, cy)
+            lineTo(x, cy + r)
+            lineTo(x - r, cy)
+            close()
+        }
+        drawPath(diamond, color = HudIvory.copy(alpha = 0.82f))
+    }
+}
+
+@Composable
+private fun HubTabStagePlaceholder(
+    tab: CharacterHubTab,
+    scale: Float,
+    onSwitchToBackpack: () -> Unit,
+) {
+    val hapticsEnabled = LocalGameHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp * scale)
+                .testTag("hub_tab_placeholder_${tab.name.lowercase()}"),
+            contentAlignment = Alignment.Center,
+        ) {
+            ChamferedHudSurface(
+                chamfer = 12.dp * scale,
+                fillColor = Color(0xBD11171D),
+                outerBorderColor = HudIvory.copy(alpha = 0.34f),
+                outerBorderWidth = 1.2.dp,
+                innerBorderColor = HudIvory.copy(alpha = 0.12f),
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .padding(16.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 28.dp * scale, vertical = 22.dp * scale),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp * scale),
+                ) {
+                    Image(
+                        painter = painterResource(id = tab.iconRes),
+                        contentDescription = tab.titleFa,
+                        colorFilter = ColorFilter.tint(HudIvory),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(36.dp * scale),
+                    )
+                    HudOutlinedText(
+                        text = tab.titleFa,
+                        style = TextStyle(
+                            fontFamily = VazirmatnFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (18f * scale).sp,
+                        ),
+                        color = HudIvory,
+                        layoutDirection = LayoutDirection.Rtl,
+                    )
+                    Text(
+                        text = "طراحی و پیاده‌سازی جزئیات «${tab.titleFa}» در مرحله بعدی انجام می‌شود.",
+                        style = TextStyle(
+                            fontFamily = VazirmatnFontFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = (12.5f * scale).sp,
+                        ),
+                        color = HudIvory.copy(alpha = 0.78f),
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp * scale))
+                    ChamferedHudSurface(
+                        chamfer = 7.dp,
+                        fillColor = Color(0xE1272F38),
+                        outerBorderColor = HudIvory.copy(alpha = 0.75f),
+                        outerBorderWidth = 1.2.dp,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
+                            .clickable {
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwitchToBackpack()
+                            },
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            HudOutlinedText(
+                                text = "بازگشت به کوله‌پشتی",
+                                style = TextStyle(
+                                    fontFamily = VazirmatnFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                ),
+                                color = HudIvory,
+                                layoutDirection = LayoutDirection.Rtl,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerRenameOverlay(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var draftName by remember(currentName) { mutableStateOf(currentName) }
+    val hapticsEnabled = LocalGameHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x9906090D))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .testTag("player_rename_overlay"),
+            contentAlignment = Alignment.Center,
+        ) {
+            ChamferedHudSurface(
+                chamfer = 12.dp,
+                fillColor = Color(0xF2121820),
+                outerBorderColor = HudIvory.copy(alpha = 0.65f),
+                outerBorderWidth = 1.4.dp,
+                innerBorderColor = HudIvory.copy(alpha = 0.16f),
+                modifier = Modifier
+                    .widthIn(min = 280.dp, max = 360.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HudOutlinedText(
+                        text = "ویرایش نام بازیکن",
+                        style = TextStyle(
+                            fontFamily = VazirmatnFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                        ),
+                        color = HudIvory,
+                        layoutDirection = LayoutDirection.Rtl,
+                    )
+
+                    OutlinedTextField(
+                        value = draftName,
+                        onValueChange = { if (it.length <= 24) draftName = it },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontFamily = VazirmatnFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            color = HudIvory,
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = HudIvory.copy(alpha = 0.85f),
+                            unfocusedBorderColor = HudIvory.copy(alpha = 0.35f),
+                            focusedContainerColor = Color(0xFF0C1015),
+                            unfocusedContainerColor = Color(0xFF0C1015),
+                            cursorColor = HudIvory,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("player_name_input"),
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ChamferedHudSurface(
+                            chamfer = 8.dp,
+                            fillColor = Color(0xE6272F38),
+                            outerBorderColor = HudIvory.copy(alpha = 0.85f),
+                            outerBorderWidth = 1.4.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clickable {
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onConfirm(draftName)
+                                }
+                                .testTag("confirm_player_name_button"),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "تایید",
+                                    style = TextStyle(
+                                        fontFamily = VazirmatnFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                    ),
+                                    color = HudIvory,
+                                )
+                            }
+                        }
+
+                        ChamferedHudSurface(
+                            chamfer = 8.dp,
+                            fillColor = Color(0xD8161C23),
+                            outerBorderColor = HudIvory.copy(alpha = 0.36f),
+                            outerBorderWidth = 1.1.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clickable {
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onDismiss()
+                                }
+                                .testTag("cancel_player_name_button"),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "انصراف",
+                                    style = TextStyle(
+                                        fontFamily = VazirmatnFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                    ),
+                                    color = HudIvory.copy(alpha = 0.85f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

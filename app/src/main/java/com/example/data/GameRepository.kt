@@ -51,8 +51,8 @@ class GameRepository(
 ) {
     companion object {
         const val LOCAL_USER_ID = "local_explorer"
-        const val BASE_BACKPACK_CAPACITY = 25
-        const val MAX_BACKPACK_CAPACITY = 50
+        const val BASE_BACKPACK_CAPACITY = 10
+        const val MAX_BACKPACK_CAPACITY = 25
         private const val PREFS_NAME = "pixel_local_save"
         private const val KEY_DISPLAY_NAME = "display_name"
         private const val KEY_LEVEL = "level"
@@ -72,6 +72,7 @@ class GameRepository(
         private const val KEY_SLOTTED_TOOLS = "slotted_tool_ids"
         private const val KEY_SLOTTED_WEAPONS = "slotted_weapon_slots"
         private const val KEY_BACKPACK_CAPACITY = "backpack_capacity"
+        private const val KEY_BACKPACK_V2_MIGRATED = "backpack_v2_10_migrated"
         private const val KEY_STARTER_SEEDED = "starter_club_seeded"
         private const val KEY_PROLOGUE_SEEN = "prologue_seen"
         private const val KEY_BRIDGE_BUILT = "river_bridge_built"
@@ -92,11 +93,9 @@ class GameRepository(
         fun xpNeededForLevel(level: Long): Long = level.coerceAtLeast(1L) * 50L
 
         fun nextBackpackUpgradeSpec(currentCapacity: Int): BackpackUpgradeSpec? = when (currentCapacity) {
-            in 0..25 -> BackpackUpgradeSpec(25, 30, coinCost = 20L, itemCosts = emptyMap())
-            in 26..30 -> BackpackUpgradeSpec(30, 35, coinCost = 35L, itemCosts = mapOf("rope" to 2L))
-            in 31..35 -> BackpackUpgradeSpec(35, 40, coinCost = 50L, itemCosts = mapOf("hide" to 2L))
-            in 36..40 -> BackpackUpgradeSpec(40, 45, coinCost = 75L, itemCosts = mapOf("hide" to 3L, "rope" to 2L))
-            in 41..45 -> BackpackUpgradeSpec(45, 50, coinCost = 100L, itemCosts = mapOf("hide" to 4L, "sinew" to 2L))
+            in 0..10 -> BackpackUpgradeSpec(10, 15, coinCost = 20L, itemCosts = emptyMap())
+            in 11..15 -> BackpackUpgradeSpec(15, 20, coinCost = 35L, itemCosts = emptyMap())
+            in 16..20 -> BackpackUpgradeSpec(20, 25, coinCost = 50L, itemCosts = emptyMap())
             else -> null
         }
     }
@@ -127,9 +126,10 @@ class GameRepository(
                     val obj = arr.optJSONObject(i) ?: continue
                     val itemId = obj.optString("itemId", "")
                     if (itemId.isBlank()) continue
+                    val entryId = obj.optString("id", itemId).ifBlank { itemId }
                     add(
                         InventoryEntryDoc(
-                            id = itemId,
+                            id = entryId,
                             itemId = itemId,
                             quantity = obj.optLong("quantity", 0L).coerceIn(0L, 99999L),
                             durability = obj.optLong("durability", 100L).coerceIn(0L, 500L),
@@ -194,6 +194,7 @@ class GameRepository(
             if (item.itemId.isNotBlank() && item.quantity > 0L) {
                 arr.put(
                     JSONObject().apply {
+                        put("id", item.id.ifBlank { item.itemId })
                         put("itemId", item.itemId)
                         put("quantity", item.quantity.coerceIn(0L, 99999L))
                         put("durability", item.durability.coerceIn(0L, 500L))
@@ -218,6 +219,17 @@ class GameRepository(
             val parts = rawSlottedWeapons.split("|")
             List(3) { idx -> parts.getOrNull(idx) ?: "" }
         }
+        val migratedV2 = prefs.getBoolean(KEY_BACKPACK_V2_MIGRATED, false)
+        val rawCap = prefs.getInt(KEY_BACKPACK_CAPACITY, BASE_BACKPACK_CAPACITY)
+        val resolvedCap = if (!migratedV2) {
+            prefs.edit()
+                .putBoolean(KEY_BACKPACK_V2_MIGRATED, true)
+                .putInt(KEY_BACKPACK_CAPACITY, BASE_BACKPACK_CAPACITY)
+                .apply()
+            BASE_BACKPACK_CAPACITY
+        } else {
+            rawCap.coerceIn(BASE_BACKPACK_CAPACITY, MAX_BACKPACK_CAPACITY)
+        }
         return PlayerProfileDoc(
             id = LOCAL_USER_ID,
             userId = LOCAL_USER_ID,
@@ -238,8 +250,7 @@ class GameRepository(
             equippedToolId = prefs.getString(KEY_EQUIPPED_TOOL_ID, "") ?: "",
             slottedToolIds = rawSlottedTools.split(",").filter { it.isNotBlank() }.distinct(),
             slottedWeaponSlots = parsedSlottedWeapons,
-            backpackCapacity = prefs.getInt(KEY_BACKPACK_CAPACITY, BASE_BACKPACK_CAPACITY)
-                .coerceIn(BASE_BACKPACK_CAPACITY, MAX_BACKPACK_CAPACITY),
+            backpackCapacity = resolvedCap,
             prologueSeen = prefs.getBoolean(KEY_PROLOGUE_SEEN, false),
             riverBridgeBuilt = prefs.getBoolean(KEY_BRIDGE_BUILT, false),
             repairedPortals = portalsRaw.split(",").filter { it.isNotBlank() }.ifEmpty { listOf("FOREST") },
@@ -1011,6 +1022,175 @@ class GameRepository(
             )
         )
         return Result.success(spec.toCapacity)
+    }
+
+    suspend fun renamePlayer(newName: String): Result<String> {
+        val cleaned = newName.trim().take(24)
+        if (cleaned.isBlank()) {
+            return Result.failure(IllegalArgumentException("نام بازیکن نمی‌تواند خالی باشد"))
+        }
+        val res = updateProfile(mapOf("displayName" to cleaned))
+        return if (res.isSuccess) Result.success(cleaned) else Result.failure(
+            res.exceptionOrNull() ?: IllegalStateException("خطا در ذخیره نام")
+        )
+    }
+
+    suspend fun sortBackpackInventory(): Result<Unit> {
+        val profile = localProfileFlow.value
+        val slotted = slottedSetFor(profile)
+        val currentInv = localInventoryFlow.value.toMutableList()
+
+        // Merge same-item stacks for stackable resources and sort unlocked backpack entries
+        val slottedEntries = currentInv.filter { it.quantity > 0L && slotted.contains(it.itemId) }
+        val bagEntries = currentInv.filter { it.quantity > 0L && !slotted.contains(it.itemId) }
+
+        val mergedBag = mutableListOf<InventoryEntryDoc>()
+        bagEntries.forEach { entry ->
+            val def = GameItemCatalog.getItem(entry.itemId)
+            val stackable = def == null || !def.hasDurability
+            val existingIdx = if (stackable) mergedBag.indexOfFirst { it.itemId == entry.itemId } else -1
+            if (existingIdx >= 0) {
+                val ex = mergedBag[existingIdx]
+                mergedBag[existingIdx] = ex.copy(quantity = (ex.quantity + entry.quantity).coerceIn(1L, 99999L))
+            } else {
+                mergedBag.add(entry)
+            }
+        }
+
+        val sortedBag = mergedBag.sortedWith(
+            compareBy<InventoryEntryDoc>(
+                { entry ->
+                    when (GameItemCatalog.getItem(entry.itemId)?.category) {
+                        com.example.game.ItemCategory.WEAPON -> 0
+                        com.example.game.ItemCategory.TOOL -> 1
+                        com.example.game.ItemCategory.RESOURCE -> 2
+                        else -> 3
+                    }
+                },
+                { entry -> GameItemCatalog.titleOf(entry.itemId) },
+                { entry -> -entry.durability },
+            )
+        ).mapIndexed { index, entry -> entry.copy(slotIndex = index) }
+
+        writeLocalInventory(slottedEntries + sortedBag)
+        return Result.success(Unit)
+    }
+
+    suspend fun splitInventoryEntry(entryId: String): Result<Unit> {
+        val profile = localProfileFlow.value
+        val cap = profile.backpackCapacity.coerceIn(BASE_BACKPACK_CAPACITY, MAX_BACKPACK_CAPACITY)
+        val slotted = slottedSetFor(profile)
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val srcIdx = currentInv.indexOfFirst { (it.id == entryId || it.itemId == entryId) && it.quantity > 0L }
+        if (srcIdx < 0) return Result.failure(IllegalStateException("آیتمی برای تقسیم انتخاب نشده است"))
+        val src = currentInv[srcIdx]
+        if (slotted.contains(src.itemId)) {
+            return Result.failure(IllegalStateException("ابتدا آیتم را از بخش شخصیت خارج کنید"))
+        }
+        if (src.quantity < 2L) {
+            return Result.failure(IllegalStateException("برای تقسیم حداقل ۲ عدد از این آیتم لازم است"))
+        }
+        val used = currentInv
+            .filter { it.quantity > 0L && !slotted.contains(it.itemId) && it.slotIndex >= 0 }
+            .map { it.slotIndex }
+            .toSet()
+        val freeSlot = (0 until cap).firstOrNull { !used.contains(it) }
+            ?: return Result.failure(IllegalStateException("جای خالی باز در کوله‌پشتی وجود ندارد"))
+
+        val splitAmount = src.quantity / 2L
+        val keepAmount = src.quantity - splitAmount
+        currentInv[srcIdx] = src.copy(quantity = keepAmount)
+        currentInv.add(
+            InventoryEntryDoc(
+                id = "${src.itemId}_split_${System.currentTimeMillis()}_$freeSlot",
+                itemId = src.itemId,
+                quantity = splitAmount,
+                durability = src.durability,
+                slotIndex = freeSlot,
+            )
+        )
+        writeLocalInventory(currentInv)
+        return Result.success(Unit)
+    }
+
+    suspend fun deleteInventoryEntry(entryId: String): Result<String> {
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val idx = currentInv.indexOfFirst { it.id == entryId || it.itemId == entryId }
+        if (idx < 0) return Result.failure(IllegalStateException("آیتمی برای حذف انتخاب نشده است"))
+        val removed = currentInv[idx]
+        val title = GameItemCatalog.titleOf(removed.itemId)
+        currentInv.removeAt(idx)
+
+        val profile = localProfileFlow.value
+        val remainingSameItem = currentInv.any { it.itemId == removed.itemId && it.quantity > 0L }
+        if (!remainingSameItem) {
+            val nextTools = profile.slottedToolIds.filterNot { it == removed.itemId }
+            val nextWeapons = List(3) { wIdx ->
+                val cur = profile.slottedWeaponSlots.getOrNull(wIdx) ?: ""
+                if (cur == removed.itemId) "" else cur
+            }
+            val nextEqWeapon = if (profile.equippedWeaponId == removed.itemId) {
+                nextWeapons.firstOrNull { it.isNotBlank() } ?: ""
+            } else {
+                profile.equippedWeaponId
+            }
+            val nextEqTool = if (profile.equippedToolId == removed.itemId) {
+                nextTools.firstOrNull() ?: ""
+            } else {
+                profile.equippedToolId
+            }
+            writeLocalProfile(
+                profile.copy(
+                    equippedWeaponId = nextEqWeapon,
+                    equippedToolId = nextEqTool,
+                    slottedToolIds = nextTools,
+                    slottedWeaponSlots = nextWeapons,
+                )
+            )
+        }
+        writeLocalInventory(currentInv)
+        return Result.success(title)
+    }
+
+    suspend fun useInventoryEntry(entryId: String): Result<String> {
+        val currentInv = localInventoryFlow.value.toMutableList()
+        val idx = currentInv.indexOfFirst { (it.id == entryId || it.itemId == entryId) && it.quantity > 0L }
+        if (idx < 0) return Result.failure(IllegalStateException("آیتمی انتخاب نشده است"))
+        val entry = currentInv[idx]
+        val def = GameItemCatalog.getItem(entry.itemId)
+            ?: return Result.failure(IllegalArgumentException("آیتم نامعتبر"))
+
+        if (def.isTool || def.isWeapon) {
+            val res = slotEquipmentItem(entry.itemId)
+            return if (res.isSuccess) Result.success("${def.titleFa} تجهیز شد")
+            else Result.failure(res.exceptionOrNull() ?: IllegalStateException("امکان تجهیز نیست"))
+        }
+
+        val profile = localProfileFlow.value
+        return when (entry.itemId) {
+            "meat_raw" -> {
+                val left = entry.quantity - 1L
+                if (left <= 0L) currentInv.removeAt(idx) else currentInv[idx] = entry.copy(quantity = left)
+                writeLocalInventory(currentInv)
+                writeLocalProfile(
+                    profile.copy(
+                        hp = (profile.hp + 12.0).coerceAtMost(profile.maxHp),
+                        energy = (profile.energy + 15.0).coerceAtMost(profile.maxEnergy),
+                    )
+                )
+                Result.success("گوشت مصرف شد (+۱۲ جان، +۱۵ انرژی)")
+            }
+            "fat" -> {
+                val left = entry.quantity - 1L
+                if (left <= 0L) currentInv.removeAt(idx) else currentInv[idx] = entry.copy(quantity = left)
+                writeLocalInventory(currentInv)
+                writeLocalProfile(
+                    profile.copy(oil = (profile.oil + 25.0).coerceAtMost(100.0))
+                )
+                Result.success("پیه مصرف شد (+۲۵ روغن)")
+            }
+            else -> Result.failure(IllegalStateException("«${def.titleFa}» برای مصرف مستقیم نیست"))
+        }
     }
 
     suspend fun repairWorkshop(): Result<GatherAwardResult> {

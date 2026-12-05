@@ -77,6 +77,7 @@ fun GameHudScreen(
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
 
     var activeSubPage by remember { mutableStateOf(GameFullScreenPage.NONE) }
+    var activeHubTab by remember { mutableStateOf(CharacterHubTab.BACKPACK) }
     var autoEnabled by remember { mutableStateOf(false) }
     var designGridActive by remember { mutableStateOf(false) }
     var previewModeIndex by remember { mutableStateOf(0) }
@@ -222,7 +223,10 @@ fun GameHudScreen(
                         contentDescription = stringResource(R.string.hud_cd_missions),
                         iconSize = 26.dp * scale,
                         testTagName = "hud_missions_button",
-                        onClick = { viewModel.postHudFeedback("فهرست مأموریت‌ها در مرحله بعدی فعال می‌شود") },
+                        onClick = {
+                            activeHubTab = CharacterHubTab.MISSIONS
+                            activeSubPage = GameFullScreenPage.CHARACTER_BACKPACK_HUB
+                        },
                     )
                 }
 
@@ -252,7 +256,10 @@ fun GameHudScreen(
                         contentDescription = stringResource(R.string.hud_cd_workshop),
                         iconSize = 28.dp * scale,
                         testTagName = "hud_workshop_button",
-                        onClick = { viewModel.postHudFeedback("منوی ساخت کارگاه در مرحله بعدی طراحی می‌شود") },
+                        onClick = {
+                            activeHubTab = CharacterHubTab.WORKSHOP
+                            activeSubPage = GameFullScreenPage.CHARACTER_BACKPACK_HUB
+                        },
                     )
                 }
 
@@ -293,21 +300,30 @@ fun GameHudScreen(
                             contentDescription = stringResource(R.string.hud_cd_shop),
                             iconSize = 28.dp * scale,
                             testTagName = "hud_shop_button",
-                            onClick = { viewModel.postHudFeedback("فروشگاه در مرحله بعدی طراحی می‌شود") },
+                            onClick = {
+                                activeHubTab = CharacterHubTab.SHOP
+                                activeSubPage = GameFullScreenPage.CHARACTER_BACKPACK_HUB
+                            },
                         )
                         HudBareIconButton(
                             iconRes = R.drawable.ic_hud_craft,
                             contentDescription = stringResource(R.string.hud_cd_craft),
                             iconSize = 28.dp * scale,
                             testTagName = "hud_craft_button",
-                            onClick = { viewModel.postHudFeedback("بخش ساخت وسایل در مرحله بعدی طراحی می‌شود") },
+                            onClick = {
+                                activeHubTab = CharacterHubTab.CRAFT
+                                activeSubPage = GameFullScreenPage.CHARACTER_BACKPACK_HUB
+                            },
                         )
                         HudBareIconButton(
                             iconRes = R.drawable.ic_hud_backpack,
                             contentDescription = stringResource(R.string.hud_cd_backpack),
                             iconSize = 29.dp * scale,
                             testTagName = "hud_backpack_button",
-                            onClick = { viewModel.postHudFeedback("کوله‌پشتی و صفحه شخصیت در مرحله بعدی طراحی می‌شود") },
+                            onClick = {
+                                activeHubTab = CharacterHubTab.BACKPACK
+                                activeSubPage = GameFullScreenPage.CHARACTER_BACKPACK_HUB
+                            },
                         )
                     }
 
@@ -399,6 +415,12 @@ fun GameHudScreen(
                         activeSubPage = GameFullScreenPage.NONE
                         viewModel.replayPrologue()
                     },
+                    onClose = { activeSubPage = GameFullScreenPage.NONE },
+                )
+                GameFullScreenPage.CHARACTER_BACKPACK_HUB -> CharacterBackpackHubScreen(
+                    profile = profile,
+                    initialTab = activeHubTab,
+                    viewModel = viewModel,
                     onClose = { activeSubPage = GameFullScreenPage.NONE },
                 )
                 GameFullScreenPage.NONE -> Unit

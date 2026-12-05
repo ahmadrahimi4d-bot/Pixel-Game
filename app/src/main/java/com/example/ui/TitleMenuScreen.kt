@@ -368,6 +368,7 @@ fun MainMenuScreen(
                     onSignOut = onSignOut,
                     onClose = { activeSubPage = GameFullScreenPage.NONE },
                 )
+                GameFullScreenPage.CHARACTER_BACKPACK_HUB,
                 GameFullScreenPage.NONE -> Unit
             }
         }

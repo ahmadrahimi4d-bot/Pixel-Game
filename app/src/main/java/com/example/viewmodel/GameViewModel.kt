@@ -447,9 +447,60 @@ class GameViewModel(
             val res = repository.expandBackpackCapacity()
             if (res.isSuccess) {
                 val nextCap = res.getOrNull() ?: GameRepository.BASE_BACKPACK_CAPACITY
-                postHudFeedback("ظرفیت کوله‌پشتی به $nextCap خانه افزایش یافت!")
+                postHudFeedback("ظرفیت کوله‌پشتی به $nextCap خانه افزایش یافت")
             } else {
-                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "سکه یا مواد لازم کافی نیست")
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "سکه کافی نیست")
+            }
+        }
+    }
+
+    fun renamePlayer(newName: String) {
+        viewModelScope.launch {
+            val res = repository.renamePlayer(newName)
+            if (res.isSuccess) {
+                postHudFeedback("نام بازیکن به «${res.getOrNull()}» تغییر یافت")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "خطا در تغییر نام")
+            }
+        }
+    }
+
+    fun sortBackpackInventory() {
+        viewModelScope.launch {
+            repository.sortBackpackInventory()
+            postHudFeedback("کوله‌پشتی مرتب شد")
+        }
+    }
+
+    fun splitBackpackSlot(entryId: String) {
+        viewModelScope.launch {
+            val res = repository.splitInventoryEntry(entryId)
+            if (res.isSuccess) {
+                postHudFeedback("آیتم به دو بخش تقسیم شد")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "امکان تقسیم وجود ندارد")
+            }
+        }
+    }
+
+    fun deleteBackpackEntry(entryId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteInventoryEntry(entryId)
+            if (res.isSuccess) {
+                postHudFeedback("«${res.getOrNull()}» حذف شد")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "آیتمی انتخاب نشده است")
+            }
+        }
+    }
+
+    fun useBackpackEntry(entryId: String) {
+        viewModelScope.launch {
+            val res = repository.useInventoryEntry(entryId)
+            if (res.isSuccess) {
+                postHudFeedback(res.getOrNull() ?: "استفاده شد")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "امکان استفاده نیست")
             }
         }
     }

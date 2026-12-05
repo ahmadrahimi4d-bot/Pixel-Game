@@ -44,6 +44,7 @@ enum class GameFullScreenPage {
     NONE,
     EXPLORER_NOTEBOOK,
     SETTINGS,
+    CHARACTER_BACKPACK_HUB,
 }
 
 data class ExplorerNotebookEntry(
