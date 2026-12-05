@@ -73,6 +73,7 @@ class GameRepository(
         private const val KEY_SLOTTED_WEAPONS = "slotted_weapon_slots"
         private const val KEY_BACKPACK_CAPACITY = "backpack_capacity"
         private const val KEY_BACKPACK_V2_MIGRATED = "backpack_v2_10_migrated"
+        private const val KEY_PDF_BASELINE_STATS_V1 = "pdf_baseline_stats_v1"
         private const val KEY_STARTER_SEEDED = "starter_club_seeded"
         private const val KEY_PROLOGUE_SEEN = "prologue_seen"
         private const val KEY_BRIDGE_BUILT = "river_bridge_built"
@@ -230,18 +231,32 @@ class GameRepository(
         } else {
             rawCap.coerceIn(BASE_BACKPACK_CAPACITY, MAX_BACKPACK_CAPACITY)
         }
+        val baselineMigrated = prefs.getBoolean(KEY_PDF_BASELINE_STATS_V1, false)
+        if (!baselineMigrated) {
+            prefs.edit()
+                .putBoolean(KEY_PDF_BASELINE_STATS_V1, true)
+                .putLong(KEY_LEVEL, 5L)
+                .putLong(KEY_XP, 140L)
+                .putFloat(KEY_HP, 78f)
+                .putFloat(KEY_MAX_HP, 100f)
+                .putFloat(KEY_ENERGY, 84f)
+                .putFloat(KEY_MAX_ENERGY, 100f)
+                .putFloat(KEY_OIL, 62f)
+                .putLong(KEY_COINS, 240L)
+                .apply()
+        }
         return PlayerProfileDoc(
             id = LOCAL_USER_ID,
             userId = LOCAL_USER_ID,
             displayName = prefs.getString(KEY_DISPLAY_NAME, "پیکسل") ?: "پیکسل",
-            level = prefs.getLong(KEY_LEVEL, 1L),
-            xp = prefs.getLong(KEY_XP, 0L),
-            hp = prefs.getFloat(KEY_HP, 100f).toDouble(),
+            level = prefs.getLong(KEY_LEVEL, 5L),
+            xp = prefs.getLong(KEY_XP, 140L),
+            hp = prefs.getFloat(KEY_HP, 78f).toDouble(),
             maxHp = prefs.getFloat(KEY_MAX_HP, 100f).toDouble(),
-            energy = prefs.getFloat(KEY_ENERGY, 50f).toDouble(),
-            maxEnergy = prefs.getFloat(KEY_MAX_ENERGY, 50f).toDouble(),
-            oil = prefs.getFloat(KEY_OIL, 100f).toDouble(),
-            coins = prefs.getLong(KEY_COINS, 20L),
+            energy = prefs.getFloat(KEY_ENERGY, 84f).toDouble(),
+            maxEnergy = prefs.getFloat(KEY_MAX_ENERGY, 100f).toDouble(),
+            oil = prefs.getFloat(KEY_OIL, 62f).toDouble(),
+            coins = prefs.getLong(KEY_COINS, 240L),
             currentBiome = prefs.getString(KEY_BIOME, "FOREST") ?: "FOREST",
             activeWeapon = prefs.getString(KEY_WEAPON, "FIST") ?: "FIST",
             beltLampActive = prefs.getBoolean(KEY_LAMP, false),
@@ -486,14 +501,14 @@ class GameRepository(
             val payload = mapOf(
                 "userId" to uid,
                 "displayName" to safeName,
-                "level" to 1L,
-                "xp" to 0L,
-                "hp" to 100.0,
+                "level" to 5L,
+                "xp" to 140L,
+                "hp" to 78.0,
                 "maxHp" to 100.0,
-                "energy" to 50.0,
-                "maxEnergy" to 50.0,
-                "oil" to 100.0,
-                "coins" to 20L,
+                "energy" to 84.0,
+                "maxEnergy" to 100.0,
+                "oil" to 62.0,
+                "coins" to 240L,
                 "currentBiome" to "FOREST",
                 "activeWeapon" to "FIST",
                 "beltLampActive" to false,

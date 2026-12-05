@@ -148,13 +148,13 @@ fun CharacterBackpackHubScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Full-screen translucent obsidian-slate glass overlay matching PDF moody forest depth
+        // Full-screen deep obsidian-slate glass overlay matching PDF moody forest silhouettes
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(Color(0xCE0A0E13), Color(0xDF080B0F)),
+                        colors = listOf(Color(0xDC080B0F), Color(0xE806080B)),
                     )
                 ),
         )
@@ -185,7 +185,7 @@ fun CharacterBackpackHubScreen(
                         (activeTabCenterRootY - railDividerTopRootY).coerceAtLeast(0f)
                     } else null
                     VerticalDiamondDivider(
-                        diamondRadius = 2.8.dp * scale,
+                        diamondRadius = 2.3.dp * scale,
                         diamondCenterYOverridePx = localDiamondY,
                         onRootTopY = { railDividerTopRootY = it },
                     )
@@ -220,7 +220,7 @@ fun CharacterBackpackHubScreen(
                                         modifier = Modifier.weight(0.505f),
                                     )
 
-                                    VerticalDiamondDivider(diamondRadius = 3.2.dp * scale)
+                                    VerticalDiamondDivider(diamondRadius = 2.6.dp * scale)
 
                                     // Right Panel: Backpack Window
                                     BackpackWindowPanel(
@@ -364,9 +364,9 @@ private fun LeftVerticalTabRail(
 
     Column(
         modifier = Modifier
-            .width(46.dp * scale)
+            .width(45.dp * scale)
             .fillMaxHeight()
-            .background(Color(0x88070A0E))
+            .background(Color(0x9A06080B))
             .padding(top = 8.dp * scale, bottom = 14.dp * scale)
             .testTag("character_backpack_tab_rail"),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -390,7 +390,7 @@ private fun LeftVerticalTabRail(
                 painter = painterResource(id = R.drawable.ic_cb_close),
                 contentDescription = stringResource(R.string.cb_cd_close),
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(15.5.dp * scale),
+                modifier = Modifier.size(15.dp * scale),
             )
         }
 
@@ -399,8 +399,8 @@ private fun LeftVerticalTabRail(
         Box(
             modifier = Modifier
                 .width(24.dp * scale)
-                .height(1.dp)
-                .background(HudIvory.copy(alpha = 0.16f)),
+                .height(0.75.dp)
+                .background(HudIvory.copy(alpha = 0.14f)),
         )
 
         Spacer(modifier = Modifier.height(6.dp * scale))
@@ -438,18 +438,20 @@ private fun LeftVerticalTabRail(
                     if (selected) {
                         ChamferedHudSurface(
                             chamfer = 6.dp * scale,
-                            fillColor = Color(0xDC242C35),
-                            outerBorderColor = HudIvory.copy(alpha = 0.90f),
-                            outerBorderWidth = 1.3.dp,
-                            innerBorderColor = HudIvory.copy(alpha = 0.30f),
-                            modifier = Modifier.size(width = 34.dp * scale, height = 35.dp * scale),
+                            fillBrush = Brush.verticalGradient(listOf(Color(0xEB272F39), Color(0xEB1A2027))),
+                            outerBorderColor = HudIvory.copy(alpha = 0.82f),
+                            outerBorderWidth = 1.05.dp,
+                            innerBorderColor = HudIvory.copy(alpha = 0.22f),
+                            innerBorderWidth = 0.55.dp,
+                            innerInsetDp = 2.8.dp,
+                            modifier = Modifier.size(width = 33.dp * scale, height = 34.dp * scale),
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Image(
                                     painter = painterResource(id = tab.iconRes),
                                     contentDescription = tab.titleFa,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(19.5.dp * scale),
+                                    modifier = Modifier.size(19.dp * scale),
                                 )
                             }
                         }
@@ -459,8 +461,8 @@ private fun LeftVerticalTabRail(
                             contentDescription = tab.titleFa,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
-                                .size(18.dp * scale)
-                                .alpha(0.56f),
+                                .size(17.5.dp * scale)
+                                .alpha(0.54f),
                         )
                     }
                 }
@@ -487,10 +489,10 @@ private fun VerticalDiamondDivider(
         val x = size.width / 2f
         val cy = (diamondCenterYOverridePx ?: (size.height / 2f)).coerceIn(8f, size.height - 8f)
         drawLine(
-            color = HudIvory.copy(alpha = 0.20f),
+            color = HudIvory.copy(alpha = 0.16f),
             start = Offset(x, 0f),
             end = Offset(x, size.height),
-            strokeWidth = 0.9.dp.toPx(),
+            strokeWidth = 0.75.dp.toPx(),
         )
         val r = diamondRadius.toPx()
         val diamond = Path().apply {
@@ -500,7 +502,7 @@ private fun VerticalDiamondDivider(
             lineTo(x - r, cy)
             close()
         }
-        drawPath(diamond, color = HudIvory.copy(alpha = 0.86f))
+        drawPath(diamond, color = HudIvory.copy(alpha = 0.80f))
     }
 }
 
