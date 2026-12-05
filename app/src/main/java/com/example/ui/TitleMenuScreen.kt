@@ -430,9 +430,15 @@ fun ForestKeyArtBackdrop(showParticles: Boolean = true) {
     }
 }
 
+@Suppress("DiscouragedApi")
+private fun resolveDefaultWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    return if (resId != 0) context.getString(resId).takeIf { it.isNotBlank() } else null
+}
+
 private suspend fun attemptAutoSignIn(context: Context, onSuccess: () -> Unit) {
     try {
-        val webClientId = context.getString(R.string.default_web_client_id)
+        val webClientId = resolveDefaultWebClientId(context) ?: return
         val cm = CredentialManager.create(context)
         val googleIdOption = GetGoogleIdOption.Builder()
             .setServerClientId(webClientId)
@@ -457,7 +463,8 @@ private suspend fun attemptAutoSignIn(context: Context, onSuccess: () -> Unit) {
 
 private suspend fun signInWithGoogleInteractive(context: Context, onSuccess: () -> Unit): String? {
     return try {
-        val webClientId = context.getString(R.string.default_web_client_id)
+        val webClientId = resolveDefaultWebClientId(context)
+            ?: return "تنظیمات ورود با گوگل در فایل google-services.json یافت نشد."
         val cm = CredentialManager.create(context)
         val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
         val request = GetCredentialRequest.Builder()
