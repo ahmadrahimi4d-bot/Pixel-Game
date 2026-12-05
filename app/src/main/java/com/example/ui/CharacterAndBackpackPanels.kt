@@ -212,11 +212,12 @@ fun CharacterWindowPanel(
 
                 // Center: Deep Dark Slate Chamber + Soft Radial Spotlight + Pixel + Delicate Orbital Pedestal
                 ChamferedHudSurface(
-                    chamfer = 8.dp * scale,
-                    fillBrush = Brush.verticalGradient(listOf(Color(0xDF0F141A), Color(0xE60B0E13))),
-                    outerBorderColor = HudIvory.copy(alpha = 0.13f),
-                    outerBorderWidth = 0.8.dp,
-                    centerRadialHighlight = Color(0x2AF1EDE8),
+                    chamfer = 9.dp * scale,
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xE80C1015), Color(0xEE090C10))),
+                    recessedGutterColor = null,
+                    outerBorderColor = HudIvory.copy(alpha = 0.14f),
+                    outerBorderWidth = 0.85.dp,
+                    centerRadialHighlight = Color(0x2FF1EDE8),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -227,15 +228,15 @@ fun CharacterWindowPanel(
                             .fillMaxSize()
                             .padding(horizontal = 6.dp * scale, vertical = 5.dp * scale),
                     ) {
-                        val pedestalWidth = minOf(maxWidth * 0.82f, 168.dp * scale)
-                        val pedestalHeight = 34.dp * scale
+                        val pedestalWidth = minOf(maxWidth * 0.84f, 174.dp * scale)
+                        val pedestalHeight = 36.dp * scale
 
                         PixelOrbitalPedestal(
                             scale = scale,
                             layer = OrbitalPedestalLayer.BACK,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 8.dp * scale)
+                                .padding(bottom = 7.dp * scale)
                                 .size(width = pedestalWidth, height = pedestalHeight),
                         )
 
@@ -254,7 +255,7 @@ fun CharacterWindowPanel(
                             layer = OrbitalPedestalLayer.FRONT,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 8.dp * scale)
+                                .padding(bottom = 7.dp * scale)
                                 .size(width = pedestalWidth, height = pedestalHeight),
                         )
                     }
@@ -367,13 +368,14 @@ fun BackpackWindowPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ChamferedHudSurface(
-                chamfer = 5.dp * scale,
-                fillBrush = Brush.verticalGradient(listOf(Color(0xE4171C23), Color(0xE40E1217))),
+                chamfer = 5.5.dp * scale,
+                fillBrush = Brush.verticalGradient(listOf(Color(0xE8181E25), Color(0xE80F1318))),
+                recessedGutterColor = Color(0xEE090C10),
                 outerBorderColor = HudIvory.copy(alpha = 0.28f),
                 outerBorderWidth = 0.85.dp,
-                innerBorderColor = HudIvory.copy(alpha = 0.07f),
-                innerBorderWidth = 0.5.dp,
-                innerInsetDp = 2.6.dp,
+                innerPlateBorderColor = HudIvory.copy(alpha = 0.08f),
+                innerPlateBorderWidth = 0.5.dp,
+                innerInsetDp = 1.8.dp * scale,
                 modifier = Modifier
                     .height(20.dp * scale)
                     .testTag("backpack_coin_capsule"),

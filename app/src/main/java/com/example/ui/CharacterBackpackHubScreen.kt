@@ -309,6 +309,7 @@ fun CharacterBackpackHubScreen(
                     ChamferedHudSurface(
                         chamfer = 6.dp,
                         fillColor = Color(0xE810151B),
+                        recessedGutterColor = null,
                         outerBorderColor = HudIvory.copy(alpha = 0.42f),
                         outerBorderWidth = 1.dp,
                         modifier = Modifier
@@ -438,12 +439,14 @@ private fun LeftVerticalTabRail(
                     if (selected) {
                         ChamferedHudSurface(
                             chamfer = 6.dp * scale,
-                            fillBrush = Brush.verticalGradient(listOf(Color(0xEB272F39), Color(0xEB1A2027))),
-                            outerBorderColor = HudIvory.copy(alpha = 0.82f),
-                            outerBorderWidth = 1.05.dp,
-                            innerBorderColor = HudIvory.copy(alpha = 0.22f),
-                            innerBorderWidth = 0.55.dp,
-                            innerInsetDp = 2.8.dp,
+                            fillBrush = Brush.verticalGradient(listOf(Color(0xF2343D48), Color(0xF21B2128))),
+                            recessedGutterColor = Color(0xF20A0D11),
+                            outerBorderColor = HudIvory.copy(alpha = 0.90f),
+                            outerBorderWidth = 1.15.dp,
+                            innerPlateBorderColor = HudIvory.copy(alpha = 0.30f),
+                            innerPlateBorderWidth = 0.6.dp,
+                            innerInsetDp = 2.2.dp * scale,
+                            centerRadialHighlight = Color(0x1EF1EDE8),
                             modifier = Modifier.size(width = 33.dp * scale, height = 34.dp * scale),
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -525,9 +528,10 @@ private fun HubTabStagePlaceholder(
             ChamferedHudSurface(
                 chamfer = 10.dp * scale,
                 fillColor = Color(0xBD11171D),
+                recessedGutterColor = null,
                 outerBorderColor = HudIvory.copy(alpha = 0.34f),
                 outerBorderWidth = 1.1.dp,
-                innerBorderColor = HudIvory.copy(alpha = 0.12f),
+                innerPlateBorderColor = HudIvory.copy(alpha = 0.12f),
                 modifier = Modifier
                     .widthIn(max = 400.dp)
                     .padding(14.dp),
@@ -568,6 +572,7 @@ private fun HubTabStagePlaceholder(
                     ChamferedHudSurface(
                         chamfer = 7.dp,
                         fillColor = Color(0xE1272F38),
+                        recessedGutterColor = null,
                         outerBorderColor = HudIvory.copy(alpha = 0.75f),
                         outerBorderWidth = 1.2.dp,
                         modifier = Modifier
@@ -626,9 +631,10 @@ private fun PlayerRenameOverlay(
             ChamferedHudSurface(
                 chamfer = 10.dp,
                 fillColor = Color(0xF2121820),
+                recessedGutterColor = null,
                 outerBorderColor = HudIvory.copy(alpha = 0.65f),
                 outerBorderWidth = 1.3.dp,
-                innerBorderColor = HudIvory.copy(alpha = 0.16f),
+                innerPlateBorderColor = HudIvory.copy(alpha = 0.16f),
                 modifier = Modifier
                     .widthIn(min = 280.dp, max = 350.dp)
                     .clickable(
@@ -684,6 +690,7 @@ private fun PlayerRenameOverlay(
                         ChamferedHudSurface(
                             chamfer = 8.dp,
                             fillColor = Color(0xE6272F38),
+                            recessedGutterColor = null,
                             outerBorderColor = HudIvory.copy(alpha = 0.85f),
                             outerBorderWidth = 1.4.dp,
                             modifier = Modifier
@@ -711,6 +718,7 @@ private fun PlayerRenameOverlay(
                         ChamferedHudSurface(
                             chamfer = 8.dp,
                             fillColor = Color(0xD8161C23),
+                            recessedGutterColor = null,
                             outerBorderColor = HudIvory.copy(alpha = 0.36f),
                             outerBorderWidth = 1.1.dp,
                             modifier = Modifier
