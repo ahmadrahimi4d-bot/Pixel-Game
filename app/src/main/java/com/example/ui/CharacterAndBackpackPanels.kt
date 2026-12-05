@@ -93,13 +93,13 @@ fun CharacterWindowPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(22.dp * scale),
+                .height(24.dp * scale),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HudCleanText(
                 text = "سطح ${toPersianDigits(displayLevel)}",
-                fontSize = (9.8f * scale).sp,
+                fontSize = (11.2f * scale).sp,
                 fontWeight = FontWeight.SemiBold,
                 color = HudIvory,
                 layoutDirection = LayoutDirection.Rtl,
@@ -118,17 +118,17 @@ fun CharacterWindowPanel(
                     .padding(horizontal = 3.dp * scale, vertical = 2.dp * scale)
                     .testTag("edit_player_name_button"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp * scale),
+                horizontalArrangement = Arrangement.spacedBy(5.5.dp * scale),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_cb_pencil),
                     contentDescription = stringResource(R.string.cb_cd_edit_name),
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(10.dp * scale),
+                    modifier = Modifier.size(11.dp * scale),
                 )
                 HudCleanText(
                     text = profile.displayName.ifBlank { "پیکسل" },
-                    fontSize = (10.0f * scale).sp,
+                    fontSize = (11.8f * scale).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HudIvory,
                     layoutDirection = LayoutDirection.Rtl,
@@ -136,20 +136,20 @@ fun CharacterWindowPanel(
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp * scale))
+        Spacer(modifier = Modifier.height(2.5.dp * scale))
 
         // Red Slanted HP Bar + Thin #F1EDE8 XP Bar Underneath
         SlantedHudMetricBar(
             ratio = hpRatio,
-            fillTopColor = Color(0xFFC63B3E),
+            fillTopColor = Color(0xFFC83C3F),
             fillBottomColor = Color(0xFF9E292C),
-            highlightColor = Color(0xFFE66D70),
+            highlightColor = Color(0xFFE86F72),
             slant = 7.5.dp * scale,
             rightValueOrLabelText = "${toPersianDigits(hp)} / ${toPersianDigits(maxHp)}",
             scale = scale,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(14.8.dp * scale)
+                .height(15.5.dp * scale)
                 .testTag("character_hp_bar"),
         )
 
@@ -159,10 +159,10 @@ fun CharacterWindowPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(end = 7.5.dp * scale)
-                .height(2.dp * scale)
+                .height(2.4.dp * scale)
                 .testTag("character_xp_bar"),
         ) {
-            drawRect(color = Color(0xD212161B))
+            drawRect(color = Color(0xDA0C1015))
             if (xpProgress > 0f) {
                 drawRect(color = HudIvory, size = Size(size.width * xpProgress, size.height))
             }
@@ -176,14 +176,14 @@ fun CharacterWindowPanel(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            val slotSize = minOf(56.dp * scale, ((maxHeight - 24.dp * scale) / 3f).coerceAtLeast(36.dp))
+            val slotSize = minOf(49.dp * scale, ((maxHeight - 22.dp * scale) / 3f).coerceAtLeast(36.dp))
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Left: 3 Tool Slots
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp * scale),
+                    verticalArrangement = Arrangement.spacedBy(10.dp * scale),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     for (toolIdx in 0 until 3) {
@@ -213,11 +213,11 @@ fun CharacterWindowPanel(
                 // Center: Deep Dark Slate Chamber + Soft Radial Spotlight + Pixel + Delicate Orbital Pedestal
                 ChamferedHudSurface(
                     chamfer = 9.dp * scale,
-                    fillBrush = Brush.verticalGradient(listOf(Color(0xE80C1015), Color(0xEE090C10))),
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xE80A0D12), Color(0xEE07090C))),
                     recessedGutterColor = null,
                     outerBorderColor = HudIvory.copy(alpha = 0.14f),
                     outerBorderWidth = 0.85.dp,
-                    centerRadialHighlight = Color(0x2FF1EDE8),
+                    centerRadialHighlight = Color(0x34E4E8EE),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -226,17 +226,17 @@ fun CharacterWindowPanel(
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 6.dp * scale, vertical = 5.dp * scale),
+                            .padding(horizontal = 4.dp * scale, vertical = 4.dp * scale),
                     ) {
-                        val pedestalWidth = minOf(maxWidth * 0.84f, 174.dp * scale)
-                        val pedestalHeight = 36.dp * scale
+                        val pedestalWidth = minOf(maxWidth * 0.88f, 174.dp * scale)
+                        val pedestalHeight = 25.dp * scale
 
                         PixelOrbitalPedestal(
                             scale = scale,
                             layer = OrbitalPedestalLayer.BACK,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 7.dp * scale)
+                                .padding(bottom = 10.dp * scale)
                                 .size(width = pedestalWidth, height = pedestalHeight),
                         )
 
@@ -246,8 +246,8 @@ fun CharacterWindowPanel(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .fillMaxHeight(0.84f)
-                                .padding(top = 8.dp * scale, bottom = 19.dp * scale),
+                                .fillMaxHeight(0.92f)
+                                .padding(top = 4.dp * scale, bottom = 12.dp * scale),
                         )
 
                         PixelOrbitalPedestal(
@@ -255,7 +255,7 @@ fun CharacterWindowPanel(
                             layer = OrbitalPedestalLayer.FRONT,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 7.dp * scale)
+                                .padding(bottom = 10.dp * scale)
                                 .size(width = pedestalWidth, height = pedestalHeight),
                         )
                     }
@@ -306,11 +306,11 @@ fun CharacterWindowPanel(
             scale = scale,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(15.dp * scale)
+                .height(15.5.dp * scale)
                 .testTag("character_energy_bar"),
         )
 
-        Spacer(modifier = Modifier.height(6.dp * scale))
+        Spacer(modifier = Modifier.height(5.5.dp * scale))
 
         SlantedHudMetricBar(
             ratio = oilRatio,
@@ -323,7 +323,7 @@ fun CharacterWindowPanel(
             scale = scale,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(15.dp * scale)
+                .height(15.5.dp * scale)
                 .testTag("character_oil_bar"),
         )
     }
@@ -363,40 +363,38 @@ fun BackpackWindowPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(22.dp * scale),
+                .height(24.dp * scale),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ChamferedHudSurface(
-                chamfer = 5.5.dp * scale,
-                fillBrush = Brush.verticalGradient(listOf(Color(0xE8181E25), Color(0xE80F1318))),
-                recessedGutterColor = Color(0xEE090C10),
-                outerBorderColor = HudIvory.copy(alpha = 0.28f),
-                outerBorderWidth = 0.85.dp,
-                innerPlateBorderColor = HudIvory.copy(alpha = 0.08f),
-                innerPlateBorderWidth = 0.5.dp,
-                innerInsetDp = 1.8.dp * scale,
+                chamfer = 6.dp * scale,
+                fillBrush = Brush.verticalGradient(listOf(Color(0xEE161C23), Color(0xEE0D1116))),
+                recessedGutterColor = null,
+                outerBorderColor = HudIvory.copy(alpha = 0.30f),
+                outerBorderWidth = 0.9.dp,
+                innerPlateBorderColor = null,
                 modifier = Modifier
-                    .height(20.dp * scale)
+                    .height(22.dp * scale)
                     .testTag("backpack_coin_capsule"),
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .padding(horizontal = 7.5.dp * scale),
+                            .padding(horizontal = 8.dp * scale),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
+                        horizontalArrangement = Arrangement.spacedBy(6.5.dp * scale),
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_coin_fg_silver),
                             contentDescription = stringResource(R.string.cb_cd_coin),
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(13.5.dp * scale),
+                            modifier = Modifier.size(14.5.dp * scale),
                         )
                         HudCleanText(
                             text = toPersianDigits(profile.coins.toInt().coerceAtLeast(0)),
-                            fontSize = (9.8f * scale).sp,
+                            fontSize = (11.0f * scale).sp,
                             fontWeight = FontWeight.SemiBold,
                             color = HudIvory,
                             layoutDirection = LayoutDirection.Ltr,
@@ -407,11 +405,11 @@ fun BackpackWindowPanel(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.5.dp * scale),
+                horizontalArrangement = Arrangement.spacedBy(7.dp * scale),
             ) {
                 HudCleanText(
                     text = stringResource(R.string.hud_cd_backpack),
-                    fontSize = (12.0f * scale).sp,
+                    fontSize = (13.2f * scale).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HudIvory,
                     layoutDirection = LayoutDirection.Rtl,
@@ -435,7 +433,7 @@ fun BackpackWindowPanel(
                         contentDescription = stringResource(R.string.cb_cd_sort),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(13.5.dp * scale)
+                            .size(15.dp * scale)
                             .scale(scaleX = -1f, scaleY = 1f),
                     )
                 }
@@ -450,14 +448,14 @@ fun BackpackWindowPanel(
                 .fillMaxWidth()
                 .weight(1f)
                 .testTag("backpack_5x5_grid"),
-            verticalArrangement = Arrangement.spacedBy(6.dp * scale),
+            verticalArrangement = Arrangement.spacedBy(5.5.dp * scale),
         ) {
             for (row in 0 until 5) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.5.dp * scale),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
                 ) {
                     for (col in 0 until 5) {
                         val slotIdx = row * 5 + col
@@ -488,7 +486,7 @@ fun BackpackWindowPanel(
             }
         }
 
-        Spacer(modifier = Modifier.height(7.5.dp * scale))
+        Spacer(modifier = Modifier.height(7.dp * scale))
 
         // 4 Bottom Action Buttons (Strictly Right-to-Left order: استفاده <- تقسیم <- پاک کردن <- افزایش فضا)
         val canUseOrDelete = selectedEntry != null
@@ -498,7 +496,7 @@ fun BackpackWindowPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(27.dp * scale)
+                .height(30.dp * scale)
                 .testTag("backpack_action_buttons_row"),
             horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
             verticalAlignment = Alignment.CenterVertically,

@@ -330,11 +330,17 @@ fun ChamferedHudSurface(
 
             if (centerRadialHighlight != null) {
                 clipPath(innerPlate) {
-                    drawCircle(
+                    val glowCenter = Offset(size.width * 0.5f, size.height * 0.44f)
+                    val glowRadius = (size.maxDimension * 0.68f).coerceAtLeast(4f)
+                    drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(centerRadialHighlight, Color.Transparent),
-                            center = Offset(size.width * 0.5f, size.height * 0.44f),
-                            radius = size.maxDimension * 0.56f,
+                            colors = listOf(
+                                centerRadialHighlight,
+                                centerRadialHighlight.copy(alpha = centerRadialHighlight.alpha * 0.42f),
+                                Color.Transparent,
+                            ),
+                            center = glowCenter,
+                            radius = glowRadius,
                         ),
                     )
                 }
@@ -432,11 +438,16 @@ fun SlantedHudMetricBar(
                     .align(Alignment.CenterStart)
                     .padding(start = 8.dp * scale),
             ) {
-                HudCleanText(
+                HudOutlinedText(
                     text = leftValueText,
-                    fontSize = (7.9f * scale).sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(
+                        fontFamily = VazirmatnFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = (8.5f * scale).sp,
+                    ),
                     color = HudIvory,
+                    outlineColor = Color(0xEB070A0D),
+                    outlineWidthDp = 0.85.dp * scale,
                     layoutDirection = LayoutDirection.Ltr,
                 )
             }
@@ -447,15 +458,30 @@ fun SlantedHudMetricBar(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 11.dp * scale),
+                    .padding(end = 11.5.dp * scale),
             ) {
-                HudCleanText(
-                    text = rightValueOrLabelText,
-                    fontSize = (if (isNumericRatio) 7.8f else 8.2f).times(scale).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = HudIvory,
-                    layoutDirection = if (isNumericRatio) LayoutDirection.Ltr else LayoutDirection.Rtl,
-                )
+                if (isNumericRatio) {
+                    HudOutlinedText(
+                        text = rightValueOrLabelText,
+                        style = TextStyle(
+                            fontFamily = VazirmatnFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = (8.5f * scale).sp,
+                        ),
+                        color = HudIvory,
+                        outlineColor = Color(0xEB070A0D),
+                        outlineWidthDp = 0.8.dp * scale,
+                        layoutDirection = LayoutDirection.Ltr,
+                    )
+                } else {
+                    HudCleanText(
+                        text = rightValueOrLabelText,
+                        fontSize = (9.0f * scale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HudIvory,
+                        layoutDirection = LayoutDirection.Rtl,
+                    )
+                }
             }
         }
     }
@@ -475,14 +501,13 @@ fun PixelOrbitalPedestal(
     Canvas(modifier = modifier) {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val rx = (size.width * 0.46f).coerceAtLeast(10f)
-        val ry = (size.height * 0.40f).coerceAtLeast(4f)
+        val rx = (size.width * 0.47f).coerceAtLeast(10f)
+        val ry = (size.height * 0.39f).coerceAtLeast(4f)
         val arcRect = Rect(cx - rx, cy - ry, cx + rx, cy + ry)
-        val glowStroke = Stroke(width = (2.6.dp * scale).toPx(), join = StrokeJoin.Round)
-        val mainStroke = Stroke(width = (0.85.dp * scale).toPx(), join = StrokeJoin.Round)
-        val innerStroke = Stroke(width = (0.55.dp * scale).toPx(), join = StrokeJoin.Round)
-        val arcColor = HudIvory.copy(alpha = 0.56f)
-        val glowColor = HudIvory.copy(alpha = 0.14f)
+        val glowStroke = Stroke(width = (1.6.dp * scale).toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
+        val mainStroke = Stroke(width = (0.9.dp * scale).toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
+        val arcColor = HudIvory.copy(alpha = 0.62f)
+        val glowColor = HudIvory.copy(alpha = 0.08f)
 
         fun drawDiamondPoint(px: Float, py: Float, r: Float, alpha: Float) {
             val d = Path().apply {
@@ -495,35 +520,26 @@ fun PixelOrbitalPedestal(
             drawPath(d, color = HudIvory.copy(alpha = alpha))
         }
 
-        val dr = 2.1.dp.toPx() * scale
+        val dr = 2.0.dp.toPx() * scale
 
         if (layer == null || layer == OrbitalPedestalLayer.BACK) {
-            // Soft dark contact drop shadow under Pixel's feet
+            // Soft dark contact drop shadow under Pixel's soles
             drawOval(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x9E000000), Color(0x45000000), Color.Transparent),
+                    colors = listOf(Color(0xC0000000), Color(0x52000000), Color.Transparent),
                     center = Offset(cx, cy),
-                    radius = rx * 0.78f,
+                    radius = rx * 0.72f,
                 ),
-                topLeft = Offset(cx - rx * 0.78f, cy - ry * 0.78f),
-                size = Size(rx * 1.56f, ry * 1.56f),
-            )
-            // Faint inner holographic floor ring
-            val innerRx = rx * 0.80f
-            val innerRy = ry * 0.78f
-            drawOval(
-                color = HudIvory.copy(alpha = 0.14f),
-                topLeft = Offset(cx - innerRx, cy - innerRy),
-                size = Size(innerRx * 2f, innerRy * 2f),
-                style = innerStroke,
+                topLeft = Offset(cx - rx * 0.72f, cy - ry * 0.72f),
+                size = Size(rx * 1.44f, ry * 1.44f),
             )
 
-            // Back broken orbital arcs (soft outer halo + crisp thin ivory arc)
-            listOf(195f, 285f).forEach { startAngle ->
+            // Back broken orbital arcs with tight breaks around cardinal diamonds
+            listOf(188f, 278f).forEach { startAngle ->
                 drawArc(
                     color = glowColor,
                     startAngle = startAngle,
-                    sweepAngle = 60f,
+                    sweepAngle = 74f,
                     useCenter = false,
                     topLeft = arcRect.topLeft,
                     size = arcRect.size,
@@ -532,22 +548,22 @@ fun PixelOrbitalPedestal(
                 drawArc(
                     color = arcColor,
                     startAngle = startAngle,
-                    sweepAngle = 60f,
+                    sweepAngle = 74f,
                     useCenter = false,
                     topLeft = arcRect.topLeft,
                     size = arcRect.size,
                     style = mainStroke,
                 )
             }
-            drawDiamondPoint(cx, cy - ry, dr * 0.82f, 0.56f)
+            drawDiamondPoint(cx, cy - ry, dr * 0.85f, 0.55f)
         }
 
         if (layer == null || layer == OrbitalPedestalLayer.FRONT) {
-            listOf(15f, 105f).forEach { startAngle ->
+            listOf(8f, 98f).forEach { startAngle ->
                 drawArc(
                     color = glowColor,
                     startAngle = startAngle,
-                    sweepAngle = 60f,
+                    sweepAngle = 74f,
                     useCenter = false,
                     topLeft = arcRect.topLeft,
                     size = arcRect.size,
@@ -556,16 +572,16 @@ fun PixelOrbitalPedestal(
                 drawArc(
                     color = arcColor,
                     startAngle = startAngle,
-                    sweepAngle = 60f,
+                    sweepAngle = 74f,
                     useCenter = false,
                     topLeft = arcRect.topLeft,
                     size = arcRect.size,
                     style = mainStroke,
                 )
             }
-            drawDiamondPoint(cx + rx, cy, dr, 0.88f)
-            drawDiamondPoint(cx - rx, cy, dr, 0.88f)
-            drawDiamondPoint(cx, cy + ry, dr * 1.18f, 0.96f)
+            drawDiamondPoint(cx + rx, cy, dr, 0.90f)
+            drawDiamondPoint(cx - rx, cy, dr, 0.90f)
+            drawDiamondPoint(cx, cy + ry, dr * 1.16f, 0.96f)
         }
     }
 }
@@ -588,19 +604,19 @@ fun CharacterBackpackSlotBox(
     val interactionSource = remember { MutableInteractionSource() }
 
     val innerPlateBrush: Brush? = when {
-        selected -> Brush.verticalGradient(listOf(Color(0xF5454E59), Color(0xF52A313A), Color(0xF5191F26)))
-        unlocked -> Brush.verticalGradient(listOf(Color(0xEE1F262F), Color(0xEE141920)))
+        selected -> Brush.verticalGradient(listOf(Color(0xF64D5762), Color(0xF62F3741), Color(0xF61B2027)))
+        unlocked -> Brush.verticalGradient(listOf(Color(0xEB1B2129), Color(0xEB13181F)))
         else -> null
     }
     val outerBorder = when {
         selected -> HudIvory.copy(alpha = 0.96f)
-        unlocked -> HudIvory.copy(alpha = 0.28f)
+        unlocked -> HudIvory.copy(alpha = 0.25f)
         else -> HudIvory.copy(alpha = 0.08f)
     }
     val innerPlateBorder = when {
-        selected -> HudIvory.copy(alpha = 0.44f)
+        selected -> HudIvory.copy(alpha = 0.45f)
         unlocked -> HudIvory.copy(alpha = 0.11f)
-        else -> HudIvory.copy(alpha = 0.03f)
+        else -> null
     }
 
     Box(
@@ -617,32 +633,36 @@ fun CharacterBackpackSlotBox(
     ) {
         ChamferedHudSurface(
             chamfer = 6.5.dp * scale,
-            fillColor = Color(0xF4080A0D),
+            fillColor = Color(0xED06080B),
             fillBrush = innerPlateBrush,
-            recessedGutterColor = if (selected) Color(0xF50B0E12) else Color(0xF20A0D11),
+            recessedGutterColor = when {
+                selected -> Color(0xF6080B0E)
+                unlocked -> Color(0xF0090C10)
+                else -> null
+            },
             outerBorderColor = outerBorder,
-            outerBorderWidth = if (selected) 1.3.dp else if (unlocked) 0.9.dp else 0.75.dp,
+            outerBorderWidth = if (selected) 1.35.dp else if (unlocked) 0.9.dp else 0.75.dp,
             innerPlateBorderColor = innerPlateBorder,
             innerPlateBorderWidth = if (selected) 0.75.dp else 0.55.dp,
-            innerInsetDp = if (selected) 2.6.dp * scale else 2.0.dp * scale,
-            cornerTicksColor = if (unlocked && !selected) HudIvory.copy(alpha = 0.18f) else null,
-            centerRadialHighlight = if (selected) Color(0x2AF1EDE8) else null,
+            innerInsetDp = if (selected) 2.5.dp * scale else 1.7.dp * scale,
+            cornerTicksColor = if (unlocked && !selected && itemId == null) HudIvory.copy(alpha = 0.19f) else null,
+            centerRadialHighlight = if (selected) Color(0x22F1EDE8) else null,
             modifier = Modifier.fillMaxSize(),
         ) {
             if (itemId != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 6.dp * scale, vertical = 5.dp * scale),
+                        .padding(horizontal = 4.5.dp * scale, vertical = 4.5.dp * scale),
                 ) {
                     CharacterBackpackItemGlyph(
                         itemId = itemId,
                         iconDescription = iconDescription,
-                        alpha = if (selected) 1f else 0.95f,
+                        alpha = if (selected) 1f else 0.96f,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(bottom = if (durabilityFraction != null) 4.5.dp * scale else 0.dp)
-                            .fillMaxSize(if (durabilityFraction != null) 0.55f else 0.54f),
+                            .padding(bottom = if (durabilityFraction != null) 4.dp * scale else 0.dp)
+                            .fillMaxSize(if (durabilityFraction != null) 0.64f else 0.62f),
                     )
 
                     if (durabilityFraction != null) {
@@ -650,13 +670,18 @@ fun CharacterBackpackSlotBox(
                         Canvas(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .fillMaxWidth(0.60f)
-                                .height(2.4.dp * scale),
+                                .padding(bottom = 1.dp * scale)
+                                .fillMaxWidth(0.68f)
+                                .height(2.0.dp * scale),
                         ) {
-                            drawRect(color = Color(0xE0090B0E))
+                            drawRect(color = Color(0xEB080A0D))
                             drawRect(
                                 color = HudIvory,
                                 size = Size(size.width * dur, size.height),
+                            )
+                            drawRect(
+                                color = HudIvory.copy(alpha = 0.18f),
+                                style = Stroke(width = 0.45.dp.toPx()),
                             )
                         }
                     }
@@ -665,7 +690,10 @@ fun CharacterBackpackSlotBox(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 2.5.dp * scale, bottom = 1.dp * scale),
+                                .padding(
+                                    end = 2.dp * scale,
+                                    bottom = if (durabilityFraction != null) 4.dp * scale else 1.dp * scale,
+                                ),
                         ) {
                             HudCleanText(
                                 text = "×${toPersianDigits(quantity.toInt())}",
@@ -698,14 +726,13 @@ fun BackpackActionButton(
     val interactionSource = remember { MutableInteractionSource() }
 
     val fillBrush = if (primary) {
-        Brush.verticalGradient(listOf(Color(0xF0343C46), Color(0xF01C2229)))
+        Brush.verticalGradient(listOf(Color(0xF438414C), Color(0xF41E242C)))
     } else {
-        Brush.verticalGradient(listOf(Color(0xE2181E25), Color(0xE210141A)))
+        Brush.verticalGradient(listOf(Color(0xE8171C23), Color(0xE80F1318)))
     }
 
     Box(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.78f)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = HudIvory.copy(alpha = 0.35f)),
@@ -719,25 +746,26 @@ fun BackpackActionButton(
         ChamferedHudSurface(
             chamfer = 6.dp * scale,
             fillBrush = fillBrush,
-            recessedGutterColor = if (primary) Color(0xF20B0E12) else Color(0xEE090C10),
-            outerBorderColor = if (primary) HudIvory.copy(alpha = 0.88f) else HudIvory.copy(alpha = 0.26f),
-            outerBorderWidth = if (primary) 1.15.dp else 0.85.dp,
-            innerPlateBorderColor = HudIvory.copy(alpha = if (primary) 0.28f else 0.08f),
+            recessedGutterColor = if (primary) Color(0xF5080B0F) else Color(0xEE090C10),
+            outerBorderColor = if (primary) HudIvory.copy(alpha = 0.92f) else HudIvory.copy(alpha = 0.28f),
+            outerBorderWidth = if (primary) 1.25.dp else 0.85.dp,
+            innerPlateBorderColor = HudIvory.copy(alpha = if (primary) 0.34f else 0.08f),
             innerPlateBorderWidth = 0.6.dp,
-            innerInsetDp = if (primary) 2.3.dp * scale else 1.8.dp * scale,
+            innerInsetDp = if (primary) 2.2.dp * scale else 1.6.dp * scale,
             modifier = Modifier.fillMaxSize(),
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 5.dp * scale),
+                        .alpha(if (enabled || primary) 1f else 0.86f)
+                        .padding(horizontal = 4.dp * scale),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     HudCleanText(
                         text = label,
-                        fontSize = (8.5f * scale).sp,
+                        fontSize = (9.4f * scale).sp,
                         fontWeight = FontWeight.SemiBold,
                         color = HudIvory,
                         layoutDirection = LayoutDirection.Rtl,
@@ -747,7 +775,7 @@ fun BackpackActionButton(
                         painter = painterResource(id = iconRes),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(11.dp * scale),
+                        modifier = Modifier.size(12.dp * scale),
                     )
                 }
             }

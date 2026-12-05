@@ -232,20 +232,11 @@ fun CharacterBackpackHubScreen(
                                             selectedSlotIndex = null
                                             viewModel.sortBackpackInventory()
                                         },
-                                        onSlotClick = { slotIdx, entry, unlocked ->
+                                        onSlotClick = { slotIdx, _, unlocked ->
                                             if (!unlocked) {
                                                 viewModel.postHudFeedback("این خانه قفل است — با «افزایش فضا» باز می‌شود")
                                             } else {
                                                 selectedSlotIndex = if (selectedSlotIndex == slotIdx) null else slotIdx
-                                                if (entry != null) {
-                                                    val def = GameItemCatalog.getItem(entry.itemId)
-                                                    val subtitle = if (def != null && def.hasDurability) {
-                                                        "${def.titleFa} • دوام ${entry.durability}/${def.maxDurability}"
-                                                    } else {
-                                                        "${GameItemCatalog.titleOf(entry.itemId)} (×${entry.quantity})"
-                                                    }
-                                                    viewModel.postHudFeedback(subtitle)
-                                                }
                                             }
                                         },
                                         onUseClick = {
@@ -297,14 +288,14 @@ fun CharacterBackpackHubScreen(
                     }
                 }
 
-                // Inline non-blocking feedback pill
+                // Inline non-blocking feedback pill positioned below the top header row
                 AnimatedVisibility(
                     visible = hud.feedbackMessage != null,
                     enter = fadeIn(),
                     exit = fadeOut(),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 6.dp * scale),
+                        .padding(top = 34.dp * scale),
                 ) {
                     ChamferedHudSurface(
                         chamfer = 6.dp,
@@ -365,9 +356,9 @@ private fun LeftVerticalTabRail(
 
     Column(
         modifier = Modifier
-            .width(45.dp * scale)
+            .width(47.dp * scale)
             .fillMaxHeight()
-            .background(Color(0x9A06080B))
+            .background(Color(0xA606080B))
             .padding(top = 8.dp * scale, bottom = 14.dp * scale)
             .testTag("character_backpack_tab_rail"),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -376,7 +367,7 @@ private fun LeftVerticalTabRail(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp * scale)
+                .height(32.dp * scale)
                 .clickable(
                     interactionSource = closeInteraction,
                     indication = ripple(bounded = false, radius = 20.dp),
@@ -391,20 +382,11 @@ private fun LeftVerticalTabRail(
                 painter = painterResource(id = R.drawable.ic_cb_close),
                 contentDescription = stringResource(R.string.cb_cd_close),
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(15.dp * scale),
+                modifier = Modifier.size(16.5.dp * scale),
             )
         }
 
-        Spacer(modifier = Modifier.height(6.dp * scale))
-
-        Box(
-            modifier = Modifier
-                .width(24.dp * scale)
-                .height(0.75.dp)
-                .background(HudIvory.copy(alpha = 0.14f)),
-        )
-
-        Spacer(modifier = Modifier.height(6.dp * scale))
+        Spacer(modifier = Modifier.height(10.dp * scale))
 
         // 5 Vertical Tabs cleanly distributed
         Column(
@@ -439,22 +421,22 @@ private fun LeftVerticalTabRail(
                     if (selected) {
                         ChamferedHudSurface(
                             chamfer = 6.dp * scale,
-                            fillBrush = Brush.verticalGradient(listOf(Color(0xF2343D48), Color(0xF21B2128))),
-                            recessedGutterColor = Color(0xF20A0D11),
-                            outerBorderColor = HudIvory.copy(alpha = 0.90f),
-                            outerBorderWidth = 1.15.dp,
-                            innerPlateBorderColor = HudIvory.copy(alpha = 0.30f),
-                            innerPlateBorderWidth = 0.6.dp,
-                            innerInsetDp = 2.2.dp * scale,
-                            centerRadialHighlight = Color(0x1EF1EDE8),
-                            modifier = Modifier.size(width = 33.dp * scale, height = 34.dp * scale),
+                            fillBrush = Brush.verticalGradient(listOf(Color(0xF43B444E), Color(0xF41E242B))),
+                            recessedGutterColor = Color(0xF5080B0F),
+                            outerBorderColor = HudIvory.copy(alpha = 0.94f),
+                            outerBorderWidth = 1.25.dp,
+                            innerPlateBorderColor = HudIvory.copy(alpha = 0.34f),
+                            innerPlateBorderWidth = 0.65.dp,
+                            innerInsetDp = 2.3.dp * scale,
+                            centerRadialHighlight = null,
+                            modifier = Modifier.size(width = 35.dp * scale, height = 36.dp * scale),
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Image(
                                     painter = painterResource(id = tab.iconRes),
                                     contentDescription = tab.titleFa,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(19.dp * scale),
+                                    modifier = Modifier.size(20.5.dp * scale),
                                 )
                             }
                         }
@@ -464,8 +446,8 @@ private fun LeftVerticalTabRail(
                             contentDescription = tab.titleFa,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
-                                .size(17.5.dp * scale)
-                                .alpha(0.54f),
+                                .size(19.dp * scale)
+                                .alpha(0.56f),
                         )
                     }
                 }
