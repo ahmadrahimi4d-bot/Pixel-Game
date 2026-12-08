@@ -419,26 +419,22 @@ private fun LeftVerticalTabRail(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (selected) {
-                        ChamferedHudSurface(
-                            chamfer = 6.dp * scale,
-                            fillBrush = Brush.verticalGradient(listOf(Color(0xF43B444E), Color(0xF41E242B))),
-                            recessedGutterColor = Color(0xF5080B0F),
-                            outerBorderColor = HudIvory.copy(alpha = 0.94f),
-                            outerBorderWidth = 1.25.dp,
-                            innerPlateBorderColor = HudIvory.copy(alpha = 0.34f),
-                            innerPlateBorderWidth = 0.65.dp,
-                            innerInsetDp = 2.3.dp * scale,
-                            centerRadialHighlight = null,
-                            modifier = Modifier.size(width = 35.dp * scale, height = 36.dp * scale),
+                        Box(
+                            modifier = Modifier.size(36.dp * scale),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Image(
-                                    painter = painterResource(id = tab.iconRes),
-                                    contentDescription = tab.titleFa,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(20.5.dp * scale),
-                                )
-                            }
+                            Image(
+                                painter = painterResource(id = R.drawable.ui_cb_slot_selected),
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Image(
+                                painter = painterResource(id = tab.iconRes),
+                                contentDescription = tab.titleFa,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(19.5.dp * scale),
+                            )
                         }
                     } else {
                         Image(

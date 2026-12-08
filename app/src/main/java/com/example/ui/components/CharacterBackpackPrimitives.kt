@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -603,24 +605,15 @@ fun CharacterBackpackSlotBox(
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
 
-    val innerPlateBrush: Brush? = when {
-        selected -> Brush.verticalGradient(listOf(Color(0xF64D5762), Color(0xF62F3741), Color(0xF61B2027)))
-        unlocked -> Brush.verticalGradient(listOf(Color(0xEB1B2129), Color(0xEB13181F)))
-        else -> null
-    }
-    val outerBorder = when {
-        selected -> HudIvory.copy(alpha = 0.96f)
-        unlocked -> HudIvory.copy(alpha = 0.25f)
-        else -> HudIvory.copy(alpha = 0.08f)
-    }
-    val innerPlateBorder = when {
-        selected -> HudIvory.copy(alpha = 0.45f)
-        unlocked -> HudIvory.copy(alpha = 0.11f)
-        else -> null
+    @DrawableRes val slotBgRes = when {
+        selected -> R.drawable.ui_cb_slot_selected
+        !unlocked -> R.drawable.ui_cb_slot_locked
+        else -> R.drawable.ui_cb_slot_unlocked
     }
 
     Box(
         modifier = modifier
+            .clip(ChamferedShape(6.5.dp * scale))
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = HudIvory.copy(alpha = 0.35f)),
@@ -631,29 +624,24 @@ fun CharacterBackpackSlotBox(
             .testTag(testTagName),
         contentAlignment = Alignment.Center,
     ) {
-        ChamferedHudSurface(
-            chamfer = 6.5.dp * scale,
-            fillColor = Color(0xED06080B),
-            fillBrush = innerPlateBrush,
-            recessedGutterColor = when {
-                selected -> Color(0xF6080B0E)
-                unlocked -> Color(0xF0090C10)
-                else -> null
-            },
-            outerBorderColor = outerBorder,
-            outerBorderWidth = if (selected) 1.35.dp else if (unlocked) 0.9.dp else 0.75.dp,
-            innerPlateBorderColor = innerPlateBorder,
-            innerPlateBorderWidth = if (selected) 0.75.dp else 0.55.dp,
-            innerInsetDp = if (selected) 2.5.dp * scale else 1.7.dp * scale,
-            cornerTicksColor = if (unlocked && !selected && itemId == null) HudIvory.copy(alpha = 0.19f) else null,
-            centerRadialHighlight = if (selected) Color(0x22F1EDE8) else null,
+        Image(
+            painter = painterResource(id = slotBgRes),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
-        ) {
-            if (itemId != null) {
+        )
+
+        if (itemId != null) {
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                val platePadH = maxWidth * 0.08f
+                val platePadV = maxHeight * 0.08f
+                val plateHeight = (maxHeight - platePadV * 2f).coerceAtLeast(16.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 4.5.dp * scale, vertical = 4.5.dp * scale),
+                        .padding(horizontal = platePadH, vertical = platePadV),
                 ) {
                     CharacterBackpackItemGlyph(
                         itemId = itemId,
@@ -661,8 +649,8 @@ fun CharacterBackpackSlotBox(
                         alpha = if (selected) 1f else 0.96f,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(bottom = if (durabilityFraction != null) 4.dp * scale else 0.dp)
-                            .fillMaxSize(if (durabilityFraction != null) 0.64f else 0.62f),
+                            .padding(bottom = if (durabilityFraction != null) plateHeight * 0.11f else 0.dp)
+                            .fillMaxSize(if (durabilityFraction != null) 0.66f else 0.65f),
                     )
 
                     if (durabilityFraction != null) {
@@ -670,9 +658,9 @@ fun CharacterBackpackSlotBox(
                         Canvas(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 1.dp * scale)
-                                .fillMaxWidth(0.68f)
-                                .height(2.0.dp * scale),
+                                .padding(bottom = 1.5.dp * scale)
+                                .fillMaxWidth(0.76f)
+                                .height(2.2.dp * scale),
                         ) {
                             drawRect(color = Color(0xEB080A0D))
                             drawRect(
@@ -680,7 +668,7 @@ fun CharacterBackpackSlotBox(
                                 size = Size(size.width * dur, size.height),
                             )
                             drawRect(
-                                color = HudIvory.copy(alpha = 0.18f),
+                                color = HudIvory.copy(alpha = 0.20f),
                                 style = Stroke(width = 0.45.dp.toPx()),
                             )
                         }
@@ -692,7 +680,7 @@ fun CharacterBackpackSlotBox(
                                 .align(Alignment.BottomEnd)
                                 .padding(
                                     end = 2.dp * scale,
-                                    bottom = if (durabilityFraction != null) 4.dp * scale else 1.dp * scale,
+                                    bottom = if (durabilityFraction != null) 4.dp * scale else 1.5.dp * scale,
                                 ),
                         ) {
                             HudCleanText(
@@ -725,14 +713,11 @@ fun BackpackActionButton(
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
 
-    val fillBrush = if (primary) {
-        Brush.verticalGradient(listOf(Color(0xF438414C), Color(0xF41E242C)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xE8171C23), Color(0xE80F1318)))
-    }
+    @DrawableRes val btnBgRes = if (primary) R.drawable.ui_cb_btn_active else R.drawable.ui_cb_btn_standard
 
     Box(
         modifier = modifier
+            .clip(ChamferedShape(6.dp * scale))
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = HudIvory.copy(alpha = 0.35f)),
@@ -743,41 +728,36 @@ fun BackpackActionButton(
             .testTag(testTagName),
         contentAlignment = Alignment.Center,
     ) {
-        ChamferedHudSurface(
-            chamfer = 6.dp * scale,
-            fillBrush = fillBrush,
-            recessedGutterColor = if (primary) Color(0xF5080B0F) else Color(0xEE090C10),
-            outerBorderColor = if (primary) HudIvory.copy(alpha = 0.92f) else HudIvory.copy(alpha = 0.28f),
-            outerBorderWidth = if (primary) 1.25.dp else 0.85.dp,
-            innerPlateBorderColor = HudIvory.copy(alpha = if (primary) 0.34f else 0.08f),
-            innerPlateBorderWidth = 0.6.dp,
-            innerInsetDp = if (primary) 2.2.dp * scale else 1.6.dp * scale,
+        Image(
+            painter = painterResource(id = btnBgRes),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
-        ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(if (enabled || primary) 1f else 0.86f)
-                        .padding(horizontal = 4.dp * scale),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    HudCleanText(
-                        text = label,
-                        fontSize = (9.4f * scale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = HudIvory,
-                        layoutDirection = LayoutDirection.Rtl,
-                    )
-                    Spacer(modifier = Modifier.width(4.5.dp * scale))
-                    Image(
-                        painter = painterResource(id = iconRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(12.dp * scale),
-                    )
-                }
+        )
+
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (enabled || primary) 1f else 0.84f)
+                    .padding(horizontal = 4.dp * scale),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                HudCleanText(
+                    text = label,
+                    fontSize = (9.4f * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HudIvory,
+                    layoutDirection = LayoutDirection.Rtl,
+                )
+                Spacer(modifier = Modifier.width(4.5.dp * scale))
+                Image(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(12.dp * scale),
+                )
             }
         }
     }

@@ -47,8 +47,6 @@ import com.example.ui.components.BackpackActionButton
 import com.example.ui.components.ChamferedHudSurface
 import com.example.ui.components.CharacterBackpackSlotBox
 import com.example.ui.components.HudCleanText
-import com.example.ui.components.OrbitalPedestalLayer
-import com.example.ui.components.PixelOrbitalPedestal
 import com.example.ui.components.SlantedHudMetricBar
 import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.HudIvory
@@ -228,15 +226,16 @@ fun CharacterWindowPanel(
                             .fillMaxSize()
                             .padding(horizontal = 4.dp * scale, vertical = 4.dp * scale),
                     ) {
-                        val pedestalWidth = minOf(maxWidth * 0.88f, 174.dp * scale)
-                        val pedestalHeight = 25.dp * scale
+                        val pedestalWidth = minOf(maxWidth * 0.90f, 184.dp * scale)
+                        val pedestalHeight = pedestalWidth * (210f / 504f)
 
-                        PixelOrbitalPedestal(
-                            scale = scale,
-                            layer = OrbitalPedestalLayer.BACK,
+                        Image(
+                            painter = painterResource(id = R.drawable.ui_cb_pedestal_robot),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 10.dp * scale)
+                                .padding(bottom = 2.dp * scale)
                                 .size(width = pedestalWidth, height = pedestalHeight),
                         )
 
@@ -246,17 +245,8 @@ fun CharacterWindowPanel(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .fillMaxHeight(0.92f)
-                                .padding(top = 4.dp * scale, bottom = 12.dp * scale),
-                        )
-
-                        PixelOrbitalPedestal(
-                            scale = scale,
-                            layer = OrbitalPedestalLayer.FRONT,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 10.dp * scale)
-                                .size(width = pedestalWidth, height = pedestalHeight),
+                                .fillMaxHeight(0.90f)
+                                .padding(top = 4.dp * scale, bottom = 18.dp * scale),
                         )
                     }
                 }
@@ -353,202 +343,222 @@ fun BackpackWindowPanel(
     )
     val selectedEntry = selectedSlotIndex?.let { backpackSlots[it] }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
-            .padding(horizontal = 14.dp * scale, vertical = 10.dp * scale)
+            .padding(horizontal = 10.dp * scale, vertical = 8.dp * scale)
             .testTag("backpack_window_panel"),
+        contentAlignment = Alignment.Center,
     ) {
-        // Unified Top Header Row: Left = Compact Silver FG Coin Capsule, Right = "کوله‌پشتی" + Bare Sort Icon
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(24.dp * scale),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ChamferedHudSurface(
-                chamfer = 6.dp * scale,
-                fillBrush = Brush.verticalGradient(listOf(Color(0xEE161C23), Color(0xEE0D1116))),
-                recessedGutterColor = null,
-                outerBorderColor = HudIvory.copy(alpha = 0.30f),
-                outerBorderWidth = 0.9.dp,
-                innerPlateBorderColor = null,
-                modifier = Modifier
-                    .height(22.dp * scale)
-                    .testTag("backpack_coin_capsule"),
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(horizontal = 8.dp * scale),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.5.dp * scale),
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_coin_fg_silver),
-                            contentDescription = stringResource(R.string.cb_cd_coin),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(14.5.dp * scale),
-                        )
-                        HudCleanText(
-                            text = toPersianDigits(profile.coins.toInt().coerceAtLeast(0)),
-                            fontSize = (11.0f * scale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = HudIvory,
-                            layoutDirection = LayoutDirection.Ltr,
-                        )
-                    }
-                }
-            }
+        val headerHeight = 23.dp * scale
+        val headerSpacer = 5.5.dp * scale
+        val footerSpacer = 5.5.dp * scale
+        val footerHeight = 29.dp * scale
+        val gridGap = 4.8.dp * scale
+        val availGridHeight = (maxHeight - headerHeight - headerSpacer - footerSpacer - footerHeight).coerceAtLeast(100.dp)
+        val cellSize = minOf((maxWidth - gridGap * 4f) / 5f, (availGridHeight - gridGap * 4f) / 5f).coerceAtLeast(24.dp)
+        val gridSize = cellSize * 5f + gridGap * 4f
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp * scale),
-            ) {
-                HudCleanText(
-                    text = stringResource(R.string.hud_cd_backpack),
-                    fontSize = (13.2f * scale).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = HudIvory,
-                    layoutDirection = LayoutDirection.Rtl,
-                )
-
-                Box(
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = sortInteraction,
-                            indication = ripple(bounded = false, radius = 20.dp),
-                        ) {
-                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSortClick()
-                        }
-                        .padding(2.dp * scale)
-                        .testTag("sort_backpack_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_cb_sort),
-                        contentDescription = stringResource(R.string.cb_cd_sort),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(15.dp * scale)
-                            .scale(scaleX = -1f, scaleY = 1f),
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(7.dp * scale))
-
-        // 5x5 Minimal Grid (Edge-to-edge chamfered cells; 10 unlocked + 15 dark obsidian locked)
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .testTag("backpack_5x5_grid"),
-            verticalArrangement = Arrangement.spacedBy(5.5.dp * scale),
+                .width(gridSize)
+                .fillMaxHeight(),
         ) {
-            for (row in 0 until 5) {
-                Row(
+            // Unified Top Header Row: Left = Compact Silver FG Coin Capsule, Right = "کوله‌پشتی" + Bare Sort Icon
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(headerHeight),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChamferedHudSurface(
+                    chamfer = 6.dp * scale,
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xEE161C23), Color(0xEE0D1116))),
+                    recessedGutterColor = null,
+                    outerBorderColor = HudIvory.copy(alpha = 0.30f),
+                    outerBorderWidth = 0.9.dp,
+                    innerPlateBorderColor = null,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
+                        .height(22.dp * scale)
+                        .testTag("backpack_coin_capsule"),
                 ) {
-                    for (col in 0 until 5) {
-                        val slotIdx = row * 5 + col
-                        val unlocked = slotIdx < unlockedCount
-                        val entry = if (unlocked) backpackSlots[slotIdx] else null
-                        val def = entry?.let { GameItemCatalog.getItem(it.itemId) }
-                        val durFrac = if (entry != null && def != null && def.hasDurability) {
-                            (entry.durability.toFloat() / def.maxDurability.coerceAtLeast(1L)).coerceIn(0f, 1f)
-                        } else null
-                        val qtyBadge = if (entry != null && entry.quantity > 1L) entry.quantity else null
-
-                        CharacterBackpackSlotBox(
-                            unlocked = unlocked,
-                            selected = selectedSlotIndex == slotIdx,
-                            itemId = entry?.itemId,
-                            iconDescription = def?.titleFa,
-                            durabilityFraction = durFrac,
-                            quantity = qtyBadge,
-                            scale = scale,
-                            testTagName = "backpack_slot_$slotIdx",
-                            onClick = { onSlotClick(slotIdx, entry, unlocked) },
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .padding(horizontal = 8.dp * scale),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.5.dp * scale),
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_coin_fg_silver),
+                                contentDescription = stringResource(R.string.cb_cd_coin),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(14.5.dp * scale),
+                            )
+                            HudCleanText(
+                                text = toPersianDigits(profile.coins.toInt().coerceAtLeast(0)),
+                                fontSize = (11.0f * scale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = HudIvory,
+                                layoutDirection = LayoutDirection.Ltr,
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp * scale),
+                ) {
+                    HudCleanText(
+                        text = stringResource(R.string.hud_cd_backpack),
+                        fontSize = (13.2f * scale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HudIvory,
+                        layoutDirection = LayoutDirection.Rtl,
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = sortInteraction,
+                                indication = ripple(bounded = false, radius = 20.dp),
+                            ) {
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSortClick()
+                            }
+                            .padding(2.dp * scale)
+                            .testTag("sort_backpack_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_cb_sort),
+                            contentDescription = stringResource(R.string.cb_cd_sort),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(15.dp * scale)
+                                .scale(scaleX = -1f, scaleY = 1f),
                         )
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(7.dp * scale))
+            Spacer(modifier = Modifier.height(headerSpacer))
 
-        // 4 Bottom Action Buttons (Strictly Right-to-Left order: استفاده <- تقسیم <- پاک کردن <- افزایش فضا)
-        val canUseOrDelete = selectedEntry != null
-        val canSplit = selectedEntry != null && selectedEntry.quantity >= 2L
-        val canExpand = unlockedCount < GameRepository.MAX_BACKPACK_CAPACITY
+            // 5x5 Exact 1:1 Square Grid (10 unlocked + 15 dark obsidian locked)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .size(gridSize)
+                        .testTag("backpack_5x5_grid"),
+                    verticalArrangement = Arrangement.spacedBy(gridGap),
+                ) {
+                    for (row in 0 until 5) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(cellSize),
+                            horizontalArrangement = Arrangement.spacedBy(gridGap),
+                        ) {
+                            for (col in 0 until 5) {
+                                val slotIdx = row * 5 + col
+                                val unlocked = slotIdx < unlockedCount
+                                val entry = if (unlocked) backpackSlots[slotIdx] else null
+                                val def = entry?.let { GameItemCatalog.getItem(it.itemId) }
+                                val durFrac = if (entry != null && def != null && def.hasDurability) {
+                                    (entry.durability.toFloat() / def.maxDurability.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                                } else null
+                                val qtyBadge = if (entry != null && entry.quantity > 1L) entry.quantity else null
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp * scale)
-                .testTag("backpack_action_buttons_row"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BackpackActionButton(
-                label = stringResource(R.string.cb_action_expand),
-                iconRes = R.drawable.ic_cb_expand,
-                primary = false,
-                enabled = canExpand,
-                scale = scale,
-                testTagName = "backpack_expand_button",
-                onClick = onExpandClick,
+                                CharacterBackpackSlotBox(
+                                    unlocked = unlocked,
+                                    selected = selectedSlotIndex == slotIdx,
+                                    itemId = entry?.itemId,
+                                    iconDescription = def?.titleFa,
+                                    durabilityFraction = durFrac,
+                                    quantity = qtyBadge,
+                                    scale = scale,
+                                    testTagName = "backpack_slot_$slotIdx",
+                                    onClick = { onSlotClick(slotIdx, entry, unlocked) },
+                                    modifier = Modifier.size(cellSize),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(footerSpacer))
+
+            // 4 Bottom Action Buttons (Strictly Right-to-Left order: استفاده <- تقسیم <- پاک کردن <- افزایش فضا)
+            val canUseOrDelete = selectedEntry != null
+            val canSplit = selectedEntry != null && selectedEntry.quantity >= 2L
+            val canExpand = unlockedCount < GameRepository.MAX_BACKPACK_CAPACITY
+
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            BackpackActionButton(
-                label = stringResource(R.string.cb_action_delete),
-                iconRes = R.drawable.ic_cb_trash,
-                primary = false,
-                enabled = canUseOrDelete,
-                scale = scale,
-                testTagName = "backpack_delete_button",
-                onClick = onDeleteClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            BackpackActionButton(
-                label = stringResource(R.string.cb_action_split),
-                iconRes = R.drawable.ic_cb_split,
-                primary = false,
-                enabled = canSplit,
-                scale = scale,
-                testTagName = "backpack_split_button",
-                onClick = onSplitClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            BackpackActionButton(
-                label = stringResource(R.string.cb_action_use),
-                iconRes = R.drawable.ic_cb_check,
-                primary = true,
-                enabled = canUseOrDelete,
-                scale = scale,
-                testTagName = "backpack_use_button",
-                onClick = onUseClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
+                    .fillMaxWidth()
+                    .height(footerHeight)
+                    .testTag("backpack_action_buttons_row"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp * scale),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BackpackActionButton(
+                    label = stringResource(R.string.cb_action_expand),
+                    iconRes = R.drawable.ic_cb_expand,
+                    primary = false,
+                    enabled = canExpand,
+                    scale = scale,
+                    testTagName = "backpack_expand_button",
+                    onClick = onExpandClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                BackpackActionButton(
+                    label = stringResource(R.string.cb_action_delete),
+                    iconRes = R.drawable.ic_cb_trash,
+                    primary = false,
+                    enabled = canUseOrDelete,
+                    scale = scale,
+                    testTagName = "backpack_delete_button",
+                    onClick = onDeleteClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                BackpackActionButton(
+                    label = stringResource(R.string.cb_action_split),
+                    iconRes = R.drawable.ic_cb_split,
+                    primary = false,
+                    enabled = canSplit,
+                    scale = scale,
+                    testTagName = "backpack_split_button",
+                    onClick = onSplitClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                BackpackActionButton(
+                    label = stringResource(R.string.cb_action_use),
+                    iconRes = R.drawable.ic_cb_check,
+                    primary = true,
+                    enabled = canUseOrDelete,
+                    scale = scale,
+                    testTagName = "backpack_use_button",
+                    onClick = onUseClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
         }
     }
 }

@@ -1,125 +1,92 @@
 # حافظه و سند تحویل پروژه — بازی «پیکسل: پالسِ خاموش» (Pixel: Silent Pulse)
 
 > **دستورالعمل برای چت جدید:**
-> اگر کاربر این پروژه را در یک گفت‌وگوی تازه ادامه می‌دهد، **ابتدا این فایل و `/docs/Pixel_Production_Roadmap.pdf` را مطالعه کن** تا کل تاریخچه، قوانین سخت‌گیرانه UI/UX، تصمیم‌های معماری، وضعیت دارایی‌های تصویری و نقطه‌ی دقیق شروع **گام ۱-۲** بدون هیچ افتی منتقل شود.
+> اگر کاربر این پروژه را در یک گفت‌وگوی تازه ادامه می‌دهد، **ابتدا این فایل و اسناد `/docs/` (`HUD_Main_Screen_Proposal.pdf`، `Character_Backpack_Panel_Proposal.pdf` و `Pixel_Production_Roadmap.pdf`) را مطالعه کن** تا کل تاریخچه، قوانین سخت‌گیرانه UI/UX، ساختار فعلی کدها و نقطه‌ی دقیق ادامه‌ی کار بدون هیچ افتی منتقل شود.
 
 ---
 
 ## ۱. هویت پروژه و تنظیمات پایه (تغییر نده)
-- **نام نمایشی (App Name):** `پیکسل` (`app/src/main/res/values/strings.xml`)
+- **نام نمایشی (App Name):** `پیکسل` (`app/src/main/res/values/strings.xml` و `metadata.json`)
 - **عنوان کامل بازی:** پیکسل: پالسِ خاموش (Pixel: Silent Pulse)
 - **استودیو سازنده:** `FG Studio` (نمایش لوگوی استودیو در Splash Screen اولیه به مدت ۱.۵ ثانیه یا با لمس برای عبور)
 - **Application ID:** `com.aistudio.pixelgame.kxmpzq` *(ثابت و غیرقابل تغییر)*
 - **Namespace:** `com.example`
 - **جهت صفحه:** کاملاً افقی (`android:screenOrientation="sensorLandscape"` در `AndroidManifest.xml`)
 - **پلتفرم فعلی:** Android (Kotlin + Jetpack Compose + Material 3 با تم سفارشی بازی)
-- **فونت:** `vazirmatn.ttf` و `vazirmatn_bold.ttf` (RTL کامل برای متون فارسی، همراه با چیدمان فیزیکی LTR برای کنترلرهای دست چپ و راست در HUD)
+- **فونت:** `VazirmatnFontFamily` (`vazirmatn.ttf` و `vazirmatn_bold.ttf` — RTL کامل برای متون فارسی همراه با چیدمان فیزیکی LTR برای جایگاه دقیق کنترلرها در HUD و پنل‌ها)
 - **آیکون لانچر:** آیکون سفارشی Pixel نصب و پیکربندی شده است (`mipmap` + `ic_launcher_foreground.xml`).
+- **نکته‌ی سازگاری Android Studio:** در `TitleMenuScreen.kt` از `resolveDefaultWebClientId(context)` و الگوی `when` کامل (`GameFullScreenPage.CHARACTER_BACKPACK_HUB` و `NONE`) استفاده شده است؛ هرگز مستقیم به `R.string.default_web_client_id` ارجاع نده و `signingConfigs` یا `compileSdk`/`targetSdk`/`minSdk` را دست نزن.
 
 ---
 
 ## ۲. شخصیت‌ها و اسناد مرجع اصلی
-### شیت‌های مرجع تصویر کاربر (در `/public/assets/aistudio/`):
-1. `Pixel_ReferenceSheet_120a0633.png` — **پیکسل (Pixel):** ربات کاوشگر کوچک با بدنه عاجی و مس سوخته، چشمان درخشان کهربایی و آنتن کوچک بالای سر.
-2. `Narang_ReferenceSheet_60953b68.png` — **نارنج (Narenj):** روباه کوچک پرانرژی و همراه پیکسل (حدود ۶۰ سانتی‌متر، گوش‌های نوک‌مشکی، دم پرپشت سفیدنوک).
-3. `Hoho_ReferenceSheet_920639e8.png` — **هوهو (HooHoo):** جغد دانا، معامله‌گر منابع و نگهبان تاریخ و مأموریت‌ها.
-4. `FG_Studio_717aa9c7.jpg` — لوگوی رسمی `FG STUDIO`.
-5. `PixelGame_Icon_06974582.png` — آیکون نهایی تأییدشده بازی.
-
-### اسناد طراحی و نقشه راه (در `/docs/` و `/public/assets/aistudio/`):
-- `/docs/Pixel_Production_Roadmap.pdf` (سند ۷ صفحه‌ای فازبندی ۱۳ گام تولید — **مرجع اصلی پیشرفت گام‌به‌گام**)
-- `/docs/Pixel_Game_Design_v8.pdf` و `/public/assets/aistudio/Pixel_Game_Design_280042d1.md`
-- `/docs/Pixel_Storyline_Silent_Pulse.pdf`
-- `/public/assets/aistudio/Pixel_Resources_Tools_Crafting_2894f9a2.md`
+### شیت‌های مرجع تصویر کاربر (در `/public/assets/aistudio/` و `/docs/`):
+1. `/docs/HUD_Main_Screen_Proposal.pdf` — مرجع اصلی HUD مینیمال گیم‌پلی.
+2. `/docs/Character_Backpack_Panel_Proposal.pdf` (و تصویر رسترشده صفحه ۱ در `/public/assets/aistudio/image_fd083099.png`) — مرجع دقیق تمام‌صفحه هاب شخصیت و کوله‌پشتی (`1600×760`).
+3. `/docs/Pixel_Production_Roadmap.pdf` — نقشه راه فازبندی ۱۳ گام تولید.
+4. `/docs/Pixel_Game_Design_v8.pdf` و `/docs/Pixel_Storyline_Silent_Pulse.pdf` — طراحی بازی و داستان.
+5. شیت‌های مرجع شخصیت در `/public/assets/aistudio/`: `Pixel_ReferenceSheet_120a0633.png`, `Narang_ReferenceSheet_60953b68.png`, `Hoho_ReferenceSheet_920639e8.png`, `FG_Studio_717aa9c7.jpg`, `PixelGame_Icon_06974582.png`.
 
 ---
 
-## ۳. قوانین طلایی و استانداردهای تثبیت‌شده در گام ۱ (بسیار مهم — نقض نکن)
-1. **توسعه گام‌به‌گام با تأیید کاربر:**
-   - بازی در **۵ فاز و ۱۳ گام** تقسیم شده است (بخش ۶). تا زمانی که خروجی یک گام روی گوشی از نظر زیبایی بصری، حس لمس و خوانایی تأیید نشود، وارد گام بعدی نمی‌شویم.
-   - **گام ۱-۱ در این نقطه با تأیید کامل کاربر بسته شده است.**
-2. **قانون مطلق UI سفارشی (بدون Material پیش‌فرض و بدون کشیدگی تصویر):**
-   - استفاده از `Card`، `Button`، `Switch` یا اشکال خطی/هندسی پیش‌فرض اندروید برای رابط کاربری بازی **اکیداً ممنوع است**؛ کاربر برنامه‌نویس اندروید/Compose است و بلافاصله متوجه ظاهر پیش‌فرض می‌شود.
-   - **قانون طلایی نسبت ابعاد (هرگز تصاویر نقاشی‌شده را نکش و 9-Slice نکن):** هیچ تصویر پنجره، پلاک یا دکمه‌ای را با کش‌دادن (`FillBounds`) یا 9-Slice تغییر نسبت نده. اگر نسبت تصویر با نیاز صفحه نمی‌خواند، یک تصویر متناسب با نسبت دقیق بساز و همه‌ی پنجره‌ها/اسلات‌ها/دکمه‌ها را با `aspectRatio(...)` و `ContentScale.Fit` رندر کن.
-3. **ساختار و جزئیات دقیق دارایی‌های تأییدشده در `app/src/main/res/drawable/`:**
-   - **دکمه‌ها و کنترل‌های عمومی:** `ui_btn_emerald.png` (`560:252`)، `ui_btn_copper.png` (`560:245`)، `ui_switch_on.png` / `ui_switch_off.png`، `ui_slider_track.png` / `ui_slider_knob.png`، `ui_medallion_frame.png`.
-   - **پنجره‌ها و پلاک‌ها:**
-     - `ui_panel_codex.png` (`1280x691`): حاشیه داخلی `hPad = 10.5%`، `topPad = 17%`، `bottomPad = 18.5% + 6.dp` همراه با `.clipToBounds()` تا ردیف‌ها هنگام اسکرول به لبه‌ی سنگی پایین نرسند.
-     - `ui_panel_row.png` (`1185x281`): پلاک ردیف‌های کدکس با نسبت طبیعی `4.22:1`.
-     - `ui_panel_settings_wide.png` (`1280x695`) + `ui_settings_slot.png` (`900x295`): کنسول عریض ۱۶:۹ با چیدمان **غیرقابل اسکرول ۲×۲** تا گزینه‌های بعدی هم جا داشته باشند.
-     - `ui_panel_prologue_subtitle.png` (`1252x257`): پلاک عریض `4.87:1` برای زیرنویس دوخطی و نشانگر قاب مقدمه.
-   - **مقدمه (Prologue):** سه اسلاید کمیک نقاشی‌شده اختصاصی (`img_prologue_orbit.jpg`, `img_prologue_crash.jpg`, `img_prologue_awaken.jpg`) مطابق فصل ۵ سند داستان (بدون برش شیت مرجع شخصیت‌ها).
-   - **منوی اصلی:** بدون کارت پروفایل کاوشگر در بالای منو (حذف‌شده طبق درخواست کاربر)؛ آیکون کتاب درخشان استخراج‌شده `ui_icon_codex_book.png` (بدون حلقه‌ی مسی) روی دکمه «کدکس» و داخل پنجره‌ی کدکس استفاده می‌شود.
-   - **HUD داخل بازی:**
-     - `ui_hud_portrait_plate.png` (`720x402`, عرض `208.dp`): دارای جایگاه هشت‌ضلعیِ مسیِ توکار در موقعیت ساعت ۷ برای عدد لول؛ حفره‌ی دایره‌ای چهره و هر ۳ کانال نیزه‌ای نوارهای وضعیت (سلامت/انرژی/روغن) در PNG برش خورده‌اند (`alpha=0`) تا `pixel_head_avatar.png` و نوارهای رنگی **پشت لایه‌ی قاب** رندر شوند و شکل دقیق کانال فلزی بدون بیرون‌زدگی حفظ شود.
-     - `ui_hud_radar_frame.png` (`88.dp`): بزرگ‌شده و متوازن کنار مدالیون‌ها.
-     - مدالیون‌های دایره‌ای مستقل و مرکزتنظیم‌شده (`52.dp`): `ui_hud_medallion_tools`, `ui_hud_medallion_close`, `ui_hud_medallion_home`, `ui_hud_medallion_codex` (درون بازی، با نمایش کل مدالیون) و دکمه‌های اکشن `ui_hud_attack` (`76.dp`), `ui_hud_dash` (`52.dp`), `ui_hud_shield` (`48.dp`), `ui_hud_lamp` (`48.dp`).
-     - `ui_hud_weapon_dock.png` (`560x263`, عرض `210.dp`): جایگذاری ۳ خانه با مختصات دقیق مرکز پیکسل‌ها (`0.7857f`, `0.4973f`, `0.2107f` در محور X و `0.4962f` در Y).
-     - `ui_hud_joystick_base.png` و `ui_hud_joystick_knob.png` (`124.dp`).
-   - **شخصیت‌ها و پس‌زمینه‌ها:** `fg_studio_banner.png`، `img_forest_menu_backdrop.jpg`، `img_forest_gameplay_preview.jpg` (فقط جایگزین آزمایشی گام ۱-۱ تا پیش از ساخت دنیای ۳بعدی گام ۱-۲)، `pixel_head_avatar.png`، `narang_head_avatar.png`، `hoho_portrait.png`، `pixel_portrait.png`، `narang_portrait.png`.
+## ۳. قوانین طلایی و استانداردهای تثبیت‌شده (نقض نکن)
+1. **تطابق دقیق پیکسل‌به‌پیکسل با PDF و خودارزیابی بصری قبل از تحویل:**
+   - کاربر انتظار دارد صفحات دقیقاً مطابق با پروپوزال‌های PDF تاییدشده باشند (رنگ `#F1EDE8` عاجی، پس‌زمینه‌ی تیره Obsidian-Slate `#080B0F`–`#0C1015`، قاب‌های هشت‌ضلعیِ پخ‌خورده‌ی سه‌لایه با کانال فرورفته‌ی تیره، نوارهای مورب `SlantedHudMetricBar` با اعداد با حاشیه‌ی تیره، بدون کارت/دکمه پیش‌فرض Material).
+   - **روش خودارزیابی بصری در محیط بدون امولاتور:** هنگام تغییر UI، می‌توان با تست Robolectric و `@GraphicsMode(GraphicsMode.Mode.NATIVE)` و `@Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")` روی `decorView` خروجی PNG (`1600×760`) گرفت، با `view_file` مستقیماً چک کرد و سپس فایل تست موقت خروجی عکس را پاک کرد تا کد تمیز بماند.
+2. **استفاده از `img_forest_menu_backdrop` به عنوان پس‌زمینه ثابت پشت پنجره‌های تمام‌صفحه** تا زمانی که صحنه ۳بعدی مجدداً به HUD متصل شود.
+3. **حفظ ماژول‌های آفلاین + ابری آماده:**
+   - بازی پیش‌فرض آفلاین با `GameRepository(context, cloudSyncEnabled = false)` و `SharedPreferences` (`LOCAL_USER_ID`) اجرا می‌شود.
+   - فایل‌های `app/google-services.json`, `firestore.rules`, `FirestoreModels.kt`, `FirestoreErrorHandler.kt` و بخش ابری `GameRepository` برای فعال‌سازی آینده در تنظیمات حفظ شده‌اند.
 
 ---
 
-## ۴. معماری ذخیره‌سازی و وضعیت فایربیس (فعلاً آفلاین و بدون اجبار ورود)
-- **اجبار صفحه ورود گوگل و فایربیس در شروع بازی قطع شده است:**
-  - `MainActivity` مستقیماً پس از `StudioSplashScreen` وارد `MainMenuScreen -> PrologueScreen -> GameHudScreen` می‌شود (با شناسه محلی `GameRepository.LOCAL_USER_ID` و `cloudSyncEnabled = false` در `SharedPreferences`).
-- **ماژول‌های آماده برای آینده (حذف نشده‌اند):**
-  - فایل‌های `app/google-services.json`، `firestore.rules`، `app/src/main/java/com/example/data/FirestoreModels.kt`، `FirestoreErrorHandler.kt` و مسیر ابری در `GameRepository.kt` به صورت آماده و غیرفعال نگه داشته شده‌اند تا در مراحل بعدی (در صورت نیاز کاربر) به صورت **سوییچ اختیاری همگام‌سازی ابری در تنظیمات** اضافه شوند.
-  - یادآوری فنی هنگام تست ابری در آینده: خطای قبلی ورود گوگل روی گوشی واقعی نیاز به بررسی دقیق SHA-1 و Fallback مناسب در `CredentialManager` دارد.
+## ۴. وضعیت دقیق کدهای فعلی (به‌روزشده در ۲۰۲۶-۱۲-۰۶)
+### ۱) HUD اصلی بازی (`GameHudScreen.kt` + `components/Hud*.kt`) — بازطراحی مینیمال `#F1EDE8` ✅
+- `app/src/main/java/com/example/ui/GameHudScreen.kt` — نمایشگر HUD مینیمال مطابق `HUD_Main_Screen_Proposal.pdf`:
+  - بالا-چپ (`HudPlayerStatusCluster`): نوار سلامت قرمز مورب، نوار باریک XP سفید، عدد سطح.
+  - بالا-وسط (`HudTargetHealthBar`): نوار سلامت هدف پویا.
+  - بالا-راست: نشان طلایی `VIP` (`HudVipBadge`)، رادار (`HudRadarMinimap`) و آیکون تنظیمات.
+  - میانه-چپ: دفترچه کاوشگر (`EXPLORER_NOTEBOOK`) و مأموریت‌ها (`MISSIONS` -> باز شدن `CharacterBackpackHubScreen` در تب مأموریت‌ها).
+  - میانه-راست: گرید ایزومتریک طراحی و کارگاه (`WORKSHOP`).
+  - پایین-چپ: دکمه `Auto` و جوی‌استیک (`HudPixelJoystick`).
+  - پایین-راست: آیکون‌های فروشگاه (`SHOP`)، ساخت‌وساز (`CRAFT`)، کوله‌پشتی (`BACKPACK`) و کلاستر اکشن (`HudActionCluster`).
+
+### ۲) هاب تمام‌صفحه‌ی شخصیت و کوله‌پشتی (`CharacterBackpackHubScreen.kt`) — منطبق با صفحه ۱ PDF ✅
+- **`app/src/main/java/com/example/ui/CharacterBackpackHubScreen.kt`**:
+  - تمام‌صفحه روی `img_forest_menu_backdrop` با لایه تاریک `Color(0xDC080B0F) -> Color(0xE806080B)`.
+  - ریل عمودی سمت چپ (`47.dp`): دکمه بستن `X` (`ic_cb_close` بدون خط جداکننده افقی زیرش) + ۵ تب عمودی (`کوله‌پشتی`، `ساخت وسایل`، `ساخت کارگاه`، `مأموریت‌ها`، `فروشگاه`)؛ تب فعال با قاب پخ‌خورده سه‌لایه و الماس سفید هم‌تراز روی خط جداکننده‌ی عمودی.
+  - پیام اعلان (`hub_feedback_pill`) فقط در رویدادهای واقعی (خانه قفل، استفاده، تقسیم، حذف، افزایش فضا، مرتب‌سازی) و در `top = 34.dp` زیر ردیف هدر ظاهر می‌شود تا نام «پیکسل» و کپسول سکه را نپوشاند.
+  - پشتیبانی از پنجره ویرایش نام بازیکن (`PlayerRenameOverlay`) با لمس نام «پیکسل» یا آیکون مداد (`ic_cb_pencil`).
+  - *تب‌های غیر از کوله‌پشتی (`CRAFT`, `WORKSHOP`, `MISSIONS`, `SHOP`) فعلاً دارای `HubTabStagePlaceholder` تمیز و دکمه بازگشت هستند و طراحی اختصاصی صفحات ۲ به بعد PDF برای آن‌ها در گام‌های بعدی انجام می‌شود.*
+- **`app/src/main/java/com/example/ui/CharacterAndBackpackPanels.kt`**:
+  - **پنل چپ (شخصیت):** هدر (`سطح ۵` در چپ، `پیکسل` + مداد در راست)، نوار سلامت قرمز مورب (`۷۸ / ۱۰۰`) + نوار باریک XP، ۳ جایگاه ابزار چپ (`49.dp`) + محفظه تیره مرکزی نمایش شخصیت با نور پس‌زمینه نرم (بدون برش دایره‌ای)، تصویر `img_pixel_character.png` (`0.90f` ارتفاع) روی تصویر پایه مداری اختصاصی `ui_cb_pedestal_robot.png` + ۲ جایگاه سلاح راست، و دو نوار پایین انرژی (`۸۴ / ۱۰۰`) و روغن (`۶۲ / ۱۰۰`).
+  - **پنل راست (کوله‌پشتی):** هدر (کپسول تکی سکه با `ic_coin_fg_silver` و عدد `۲۴۰` در چپ + عنوان `کوله‌پشتی` و آیکون مرتب‌سازی `ic_cb_sort` معکوس در راست)، شبکه ۵×۵ با خانه‌های مربعی دقیق ۱:۱ هم‌عرض با هدر و دکمه‌های پایین (۱۰ خانه قفل‌گشایی‌شده + ۱۵ خانه قفل‌شده مشکی مطلق)، و ۴ دکمه اکشن پایین (`افزایش فضا | پاک کردن | تقسیم | استفاده` با ارتفاع `29.dp` و تصاویر `ui_cb_btn_active.png` و `ui_cb_btn_standard.png`).
+- **`app/src/main/java/com/example/ui/components/CharacterBackpackPrimitives.kt`**:
+  - پیاده‌سازی `CharacterBackpackSlotBox` با تصاویر اختصاصی `res/drawable/` (`ui_cb_slot_unlocked.png`، `ui_cb_slot_selected.png`، `ui_cb_slot_locked.png`) و `BackpackActionButton` با `ui_cb_btn_active.png` / `ui_cb_btn_standard.png`، به همراه `ChamferedHudSurface`، `SlantedHudMetricBar` با اعداد خط‌دورگیری‌شده (`HudOutlinedText`) و `CharacterBackpackItemGlyph`. (تب فعال ریل عمودی چپ نیز از `ui_cb_slot_selected.png` استفاده می‌کند.)
+- **`app/src/main/java/com/example/ui/FullScreenSubPages.kt`**:
+  - صفحات تمام‌صفحه دفترچه کاوشگر (`FullScreenExplorerNotebookPage`) و تنظیمات (`FullScreenSettingsPage` شامل سوییچ لرزش، ذرات محیطی، شفافیت HUD و بازپخش مقدمه).
+
+### ۳) داده‌ها و منطق بازی (`data/` و `game/` و `viewmodel/` و `scene3d/`)
+- **`FirestoreModels.kt` & `GameRepository.kt`:**
+  - مقادیر پایه فعلی مطابق PDF با مهاجرت یک‌باره `KEY_PDF_BASELINE_STATS_V1`: `level = 5L`, `xp = 140L`, `hp = 78.0`, `maxHp = 100.0`, `energy = 84.0`, `maxEnergy = 100.0`, `oil = 62.0`, `coins = 240L`.
+  - شروع بازی تازه در `ensureInitialProfile`: سلاح `wooden_club` در جایگاه سلاح ۰ (`slottedWeaponSlots`) قرار دارد؛ جایگاه‌های ابزار و کوله‌پشتی در شروع خالی هستند و هنگام جمع‌آوری/ساخت پر می‌شوند.
+- **`GameViewModel.kt`:** مدیریت کامل `slotEquipmentItem`, `unslotEquipmentItem`, `moveBackpackItem`, `expandBackpackCapacity`, `renamePlayer`, `sortBackpackInventory`, `splitBackpackSlot`, `deleteBackpackEntry`, `useBackpackEntry` و چرخه‌ی گیم‌پلی/مأموریت.
+- **`scene3d/` & `app/src/main/assets/models/`:** موتور Google Filament `1.69.0` و فایل‌های `.glb` جنگل و حیات‌وحش روی پروژه باقی مانده‌اند و برای اتصال مجدد مرحله صحنه سه‌بعدی آماده هستند.
 
 ---
 
-## ۵. وضعیت فعلی کدها (گام ۱-۱ ✅ | گام ۱-۲ ✅ | گام ۱-۳ ✅ | گام ۲-۱ ✅ | گام ۲-۲ ✅)
-- **موتور سه‌بعدی قطعی‌شده با تأیید کاربر:** `Google Filament 1.69.0` (`filament-android`, `gltfio-android`, `filament-utils-android` با سازگاری کامل `compileSdk = 36.1`) + مدل‌های PBR با فرمت `.glb` در `app/src/main/assets/models/`.
-- **کدهای گام ۱، ۲-۱ و گام ۲-۲ (حیات‌وحش جنگل، تله، لاشه/داس و مأموریت‌های هوهو):**
-  - `app/src/main/java/com/example/MainActivity.kt` — جریان `Splash (FG Studio) -> MainMenu -> Prologue -> GameHudScreen` به صورت آفلاین/محلی
-  - `app/src/main/java/com/example/game/GameItemCatalog.kt` — کاتالوگ کامل ۲۲ آیتم (اقلام شکار و تله ریسمانی: `rope_trap`, `meat_raw`, `hide`, `fat`, `bone`, `sinew`, `feather`) + دستورهای ساخت (`craft_rope_trap`, `craft_rope_sinew`) و قوانین دوام ابزار سنگی
-  - `app/src/main/java/com/example/game/HohoQuestCatalog.kt` — ۴ مأموریت پیش‌رونده هوهو (`quest_sickle_prep`, `quest_rope_trap`, `quest_boar_coyote`, `quest_skinning_master`) همراه با پاداش سکه و XP
-  - `app/src/main/java/com/example/game/StoryCatalog.kt` — اسلایدهای ۳گانه مقدمه، ۱۰ لوح داستانی و دیالوگ‌های معرفی هوهو
-  - `app/src/main/java/com/example/data/` — `GameRepository.kt` (ذخیره‌سازی پایدار پروفایل، سطح، `XP`، `coins`، `claimedQuests`، آمار شکار/تله/لاشه، وضعیت کارگاه، آسیب/بازیابی پیکسل و دوام هر ابزار در `SharedPreferences`)، `FirestoreModels.kt`، `FirestoreErrorHandler.kt`
-  - `app/src/main/java/com/example/scene3d/` — `ForestWildlifeModels.kt` (۵ گونه `RABBIT`, `PHEASANT`, `BOAR`, `DEER`, `COYOTE`، لاشه و تله) + `ForestWorldSimulation.kt` (هوش مصنوعی گشت/هشدار `!`/فرار/تعقیب/شارژ خط قرمز گراز، اسارت در تله ریسمانی، نبرد با حیوانات و پوست‌کنی لاشه با قفل داس سنگی، دفاع سپر با کاهش ۷۵٪ آسیب شارژ و بازیابی خودکار کنار کپسول) + `FilamentMatrixHelper.kt` و `FilamentForestSceneView.kt`
-  - `app/src/main/assets/models/` — ۲۶ مدل سه‌بعدی PBR شامل ۱۸ مدل گام ۱ و ۸ مدل جدید گام ۲-۲ (`animal_rabbit.glb`, `animal_pheasant.glb`, `animal_boar.glb`, `animal_deer.glb`, `animal_coyote.glb`, `animal_carcass.glb`, `rope_trap.glb`, `charge_line.glb`)
-  - `app/src/main/java/com/example/viewmodel/GameViewModel.kt` — اکشن کاشت تله ریسمانی (`deployRopeTrap`)، دریافت پاداش مأموریت هوهو (`claimHohoQuest`)، ثبت آمار شکار/لاشه و خسارت/بازیابی پیکسل
-  - `app/src/main/java/com/example/ui/components/GameUiKit.kt` — قاب‌های تمام‌تصویر تفکیک‌شده از جمله `ui_panel_quests.png` (`GameQuestsWindowFrame`), `ui_panel_char_frame.png` (`GameCharacterPanelFrame`), `ui_panel_bag_frame.png` (`GameBackpackPanelFrame`), `ui_panel_loot_frame.png` (`GameLootPanelFrame`), `ui_slot_dark_bronze.png` (`GameDarkBronzeSlotTile`), `ui_panel_workshop`, `ui_panel_codex`, `ui_panel_settings_wide`
-  - `app/src/main/java/com/example/ui/components/PixelModelPreview3D.kt` — نمایش سه‌بعدی تعاملی مدل `models/pixel.glb` با Filament و چرخش افقی لمسی داخل پنجره‌ی شخصیت
-  - `app/src/main/java/com/example/ui/components/ItemArtIcon.kt` — آیکون‌های اختصاصی چندرنگ برای کل ۲۲ آیتم + اسکنر، سکه، مشت، قفل و شبح ابزار/سلاح اسلات‌های خالی
-  - `app/src/main/java/com/example/ui/HohoSanctuaryModal.kt` — پنجره‌ی تمام‌تصویر پناهگاه هوهو با دو تب «۴ مأموریت هوهو» و «گفتگو با هوهو»، نمایش سکه و دریافت پاداش
-  - `app/src/main/java/com/example/ui/InventoryModal.kt` و `WorkshopCraftingModal.kt` — بازطراحی کامل پنجره‌ی ۲پنلی (باز شدن با دکمه‌ی کوله: شخصیت + کوله‌پشتی ۵×۵) و ۳پنلی (باز شدن با داس روی لاشه: شخصیت + کوله‌پشتی + لاشه با بنر `img_loot_carcass_forest.jpg`)، شامل کشیدن و رهاکردن دوطرفه‌ی `کوله‌پشتی <-> شخصیت` (۴ ابزار چپ / ۳ سلاح راست / ۳ ابزار پایینی شامل اسکنر فعال) و انتقال یک‌طرفه‌ی `لاشه -> کوله‌پشتی`
-  - `app/src/main/java/com/example/ui/GameHudScreen.kt` — دکمه‌ی سریع «کاشت تله» بالای خشاب، دکمه‌ی بررسی لاشه هنگام نزدیکی به لاشه، نمایش تعداد سکه در نوار بالای چپ، نوار سلامت دشمن/لاشه بالای سر هدف، اعلان هشدار قرمز `!` و بنر اعلان غیرمسدودکننده روی HUD
+## ۵. وضعیت آخرین بیلد و تست‌ها (تاییدشده)
+- `compile_applet`: **موفق ✅** (`Build succeeded - the applet is compiled`)
+- `gradle :app:testDebugUnitTest`: **موفق ✅** (`BUILD SUCCESSFUL` — شامل تست‌های `ExampleRobolectricTest`)
+- خروجی بصری `CharacterBackpackHubScreen` در هر دو حالت پیش‌فرض و خانه‌های پر/انتخاب‌شده با Robolectric Native Graphics (`1600×760`) رندر و با `/public/assets/aistudio/image_fd083099.png` مقایسه و همسان‌سازی شده است.
 
 ---
 
-## ۶. نقشه راه کامل ۱۳ گام
-
-### فاز ۱ — هویت بصری، UI بازی و صحنه جنگل انبوه
-- **گام ۱-۱ (تکمیل و تأییدشده توسط کاربر ✅):** سیستم طراحی اختصاصی تمام‌تصویر UI/UX، مقدمه ۳اسلایدی، منوها (تنظیمات عریض ۲×۲، کدکس)، جوی‌استیک/خشاب/مدالیون‌ها و حذف اجبار ورود فایربیس.
-- **گام ۱-۲ (بسته شد با توافق انتقال گرافیک دقیق به گام ۵-۲ ✅):** جایگزینی پس‌زمینه آزمایشی با صحنه ۳بعدی «جنگل انبوه» (`FilamentForestSceneView`)، پیکسل/نارنج/هوهو و نشانه‌های اصلی، بهینه‌سازی عملکرد، حذف پیغام‌های وسط صفحه، و افزودن پنجره‌ی تصویر کپسول/پورتال.
-- **گام ۱-۳ (تکمیل و تأییدشده توسط کاربر ✅):** حس کنترل، کمبوی ۳ضربه‌ای + ضربه سنگین با مشت/چماق، لرزش ظریف دوربین هنگام برخورد، عدد آسیب و برداشت شناور، چخماق‌ها و شاخه‌های ثابت روی زمین با برداشت دستی و دایره‌ی نشانگر هدف، درخت قابل برداشت با نوار عمر منبع و ذخیره‌سازی خودکار سطح/XP/موجودی.
-
-### فاز ۲ — عصر سنگ، شکار زنده و پایگاه گریدمحور
-- **گام ۲-۱ (تکمیل و تأییدشده توسط کاربر ✅):** کوله‌پشتی سه‌پنلی تمام‌تصویر (`InventoryThreePanelModal`)، سیستم ابزار سنگی با دوام ۶۰، جریمه‌ی کندی `-۴۰٪` زیر ۲۵٪، قفل کامل منابع بدون ابزار مناسب، تعمیر کارگاه ویران و تعمیر ابزار با چخماق.
-- **گام ۲-۲ (پیاده‌سازی و کامپایل‌شده — در انتظار تأیید کاربر ✅):** هوش مصنوعی حیوانات جنگل (خرگوش، قرقاول، گراز شارژی با خط قرمز تلگراف، گوزن، کایوت)، لاشه و برداشت با داس سنگی، تله ریسمانی و ۴ مأموریت هوهو با اقتصاد سکه.
-- **گام ۲-۳:** ساخت‌وساز گرید بصری روی زمین (`Build Mode` با شبح سبز/قرمز)، ایستگاه‌های عصر سنگ با تایمر واقعی، تخریب با ۵۰٪ بازگشت + لوح ۱.
-
-### فاز ۳ — عصر آهن، رودخانه بی‌انتها و غار تاریک
-- **گام ۳-۱:** اقلیم رودخانه (آب زنده، رس، شن، نی، ماهی، سگ‌آبی، تمساح)، ساخت پل فیزیکی، پرتال سفر سریع و پنل خورشیدی مسی.
-- **گام ۳-۲:** تجهیزات عصر آهن (سندان، شمشیر و ابزار آهنی ۲x، نوار روغن، سپر کاهنده ۷۰٪ آسیب، کمان/تیر/مشعل/چراغ کمری).
-- **گام ۳-۳:** اقلیم سنگلاخ (یوزپلنگ، سنگ‌آهک، گوگرد، نفت خام، لوح ۳)، غار تاریک (شبح کایوت/گرگ آسیب‌پذیر به آتش/انرژی) و دستگاه `Relocator`.
-
-### فاز ۴ — عصر باروت، دره راهزنان و کوهستان یخبندان
-- **گام ۴-۱:** کارخانه باروت، تفنگ چخماقی (آسیب ۱۴۰ + گیج‌کردن ۱.۵ ثانیه) و دره راهزنان.
-- **گام ۴-۲:** کوهستان یخبندان (گرگ گله‌ای، خرس سنگین) و لوح‌های ۷ و ۹ (افشای راز ۲۱۳ ساله پالس خاموش).
-
-### فاز ۵ — عصر فولاد، انرژی، غارهای باستانی و آرنا
-- **گام ۵-۱:** کوره فولاد، میز الکترونیک، سلاح انرژی و پازل ۳ ستون نوری غارهای باستانی.
-- **گام ۵-۲:** اقلیم «آرنا»، باس‌فایت چندفازی «نگهبان هسته‌ی آلوده»، صندوقچه با کول‌داون ۲۰ ساعته، ۶۰ فریم پایدار و پولیش انتشار.
-
----
-
-## ۷. وضعیت فعلی تحویل و تصمیم‌های ثبت‌شده
-- موتور **Google Filament `1.69.0`** روی پروژه تنظیم و صحنه‌ی ۳بعدی «جنگل انبوه» با ۲۶ فایل `.glb` و کل سیستم‌های **گام ۲-۲** پیاده‌سازی و با موفقیت کامپایل شده است.
-- **تصمیم کاربر درباره مدل‌ها و محیط ۳بعدی (بسیار مهم — فراموش نشود):** ساخت دقیق و کاملاً منطبقِ مدل‌های سه‌بعدی شخصیت‌ها (پیکسل، نارنج، هوهو و حیوانات) و جزئیات دقیق محوطه‌ی بازی، به **فاز ۵ — گام ۵-۲ (اقلیم «آرنا»، باس‌فایت نهایی و پولیش انتشار)** منتقل شده و **باید حتماً قبل از انتشار نهایی تکمیل گردد**.
-- **تغییرات فعال در وضعیت فعلی:**
-  - نوار شفاف تست `FPS` در بالای صفحه (`SHOW_DEBUG_FPS_BAR = true` در `GameHudScreen.kt`) فقط برای تست عملکرد فعال است و در **گام ۵-۲** پیش از انتشار نهایی حذف می‌شود.
-  - همه‌ی پنجره‌ها، اسلات‌ها و نوارهای پیشرفت از تصویرهای اختصاصی بازی (بدون کادر پیش‌فرض متریال و بدون تکرار قاب تنظیمات) استفاده می‌کنند.
-- **گام بعدی پس از تأیید کاربر:** ورود به **فاز ۲ — گام ۲-۳** (ساخت‌وساز گرید بصری روی زمین با شبح سبز/قرمز، ایستگاه‌های عصر سنگ با تایمر واقعی و لوح ۱).
+## ۶. نقطه ادامه برای چت بعدی
+در چت بعدی طبق دستور کاربر یکی از مسیرهای زیر ادامه داده می‌شود:
+1. طراحی و پیاده‌سازی صفحات اختصاصی سایر تب‌های هاب طبق PDFهای پروژه:
+   - تب **ساخت وسایل (`CRAFT`)**
+   - تب **ساخت کارگاه (`WORKSHOP`)**
+   - تب **مأموریت‌ها (`MISSIONS`)**
+   - تب **فروشگاه (`SHOP`)**
+2. یا اتصال مجدد صحنه‌ی سه‌بعدی `FilamentForestSceneView` زیر HUD مینیمال جدید و ادامه‌ی گام **۲-۳ نقشه راه** (سیستم ساخت‌وساز گریدمحور).
