@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,9 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -228,6 +231,12 @@ fun CharacterWindowPanel(
                     ) {
                         val pedestalWidth = minOf(maxWidth * 0.90f, 184.dp * scale)
                         val pedestalHeight = pedestalWidth * (210f / 504f)
+                        val pedestalBottom = 4.dp * scale
+                        val pedestalCenterFromBottom = pedestalBottom + pedestalHeight * 0.50f
+
+                        val pixelBottom = (pedestalCenterFromBottom - 6.dp * scale).coerceAtLeast(8.dp)
+                        val pixelHeight = (maxHeight - pixelBottom - 4.dp * scale).coerceIn(96.dp, maxHeight * 0.86f)
+                        val pixelWidth = pixelHeight * (517f / 1094f)
 
                         Image(
                             painter = painterResource(id = R.drawable.ui_cb_pedestal_robot),
@@ -235,9 +244,69 @@ fun CharacterWindowPanel(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 2.dp * scale)
+                                .padding(bottom = pedestalBottom)
                                 .size(width = pedestalWidth, height = pedestalHeight),
                         )
+
+                        // Grounded elliptical ambient + dual-boot contact shadow centered inside pedestal inner ring
+                        val shadowWidth = pixelWidth * 1.04f
+                        val shadowHeight = 24.dp * scale
+                        Canvas(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = (pedestalCenterFromBottom - shadowHeight * 0.52f).coerceAtLeast(2.dp))
+                                .size(width = shadowWidth, height = shadowHeight),
+                        ) {
+                            val center = Offset(size.width * 0.5f, size.height * 0.50f)
+                            withTransform({
+                                scale(scaleX = 1f, scaleY = 0.36f, pivot = center)
+                            }) {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xC8030507),
+                                            Color(0x78030507),
+                                            Color(0x24030507),
+                                            Color.Transparent,
+                                        ),
+                                        center = center,
+                                        radius = size.width * 0.44f,
+                                    ),
+                                    radius = size.width * 0.44f,
+                                    center = center,
+                                )
+                            }
+
+                            val leftBootCenter = Offset(size.width * 0.31f, size.height * 0.56f)
+                            withTransform({
+                                scale(scaleX = 1f, scaleY = 0.38f, pivot = leftBootCenter)
+                            }) {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(Color(0xDF020305), Color(0x66020305), Color.Transparent),
+                                        center = leftBootCenter,
+                                        radius = size.width * 0.21f,
+                                    ),
+                                    radius = size.width * 0.21f,
+                                    center = leftBootCenter,
+                                )
+                            }
+
+                            val rightBootCenter = Offset(size.width * 0.70f, size.height * 0.43f)
+                            withTransform({
+                                scale(scaleX = 1f, scaleY = 0.38f, pivot = rightBootCenter)
+                            }) {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(Color(0xD8020305), Color(0x5E020305), Color.Transparent),
+                                        center = rightBootCenter,
+                                        radius = size.width * 0.20f,
+                                    ),
+                                    radius = size.width * 0.20f,
+                                    center = rightBootCenter,
+                                )
+                            }
+                        }
 
                         Image(
                             painter = painterResource(id = R.drawable.img_pixel_character),
@@ -245,8 +314,9 @@ fun CharacterWindowPanel(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .fillMaxHeight(0.90f)
-                                .padding(top = 4.dp * scale, bottom = 18.dp * scale),
+                                .padding(bottom = pixelBottom)
+                                .offset(x = -pixelWidth * 0.038f)
+                                .size(width = pixelWidth, height = pixelHeight),
                         )
                     }
                 }

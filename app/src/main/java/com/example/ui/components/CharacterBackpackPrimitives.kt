@@ -746,17 +746,17 @@ fun BackpackActionButton(
             ) {
                 HudCleanText(
                     text = label,
-                    fontSize = (9.4f * scale).sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (7.8f * scale).sp,
+                    fontWeight = FontWeight.Normal,
                     color = HudIvory,
                     layoutDirection = LayoutDirection.Rtl,
                 )
-                Spacer(modifier = Modifier.width(4.5.dp * scale))
+                Spacer(modifier = Modifier.width(3.5.dp * scale))
                 Image(
                     painter = painterResource(id = iconRes),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(12.dp * scale),
+                    modifier = Modifier.size(10.5.dp * scale),
                 )
             }
         }
