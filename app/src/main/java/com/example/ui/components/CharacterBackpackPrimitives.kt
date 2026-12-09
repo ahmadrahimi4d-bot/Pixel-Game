@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,8 +44,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
@@ -608,6 +612,7 @@ fun CharacterBackpackSlotBox(
     @DrawableRes val slotBgRes = when {
         selected -> R.drawable.ui_cb_slot_selected
         !unlocked -> R.drawable.ui_cb_slot_locked
+        itemId != null -> R.drawable.ui_cb_slot_filled
         else -> R.drawable.ui_cb_slot_unlocked
     }
 
@@ -758,6 +763,124 @@ fun BackpackActionButton(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.size(10.5.dp * scale),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Fixed-width coin capsule sized for at least a 6-digit coin count, with an integrated '+'
+ * button inside the same frame right after the coin icon and amount.
+ */
+@Composable
+fun HubCoinCapsule(
+    coins: Long,
+    scale: Float,
+    onAddCoinsClick: () -> Unit,
+    capsuleTestTag: String = "backpack_coin_capsule",
+    addButtonTestTag: String = "coin_capsule_add_button",
+    modifier: Modifier = Modifier,
+) {
+    val hapticsEnabled = LocalGameHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val addInteraction = remember { MutableInteractionSource() }
+    val clampedCoins = coins.coerceAtLeast(0L).toInt()
+
+    ChamferedHudSurface(
+        chamfer = 6.dp * scale,
+        fillBrush = Brush.verticalGradient(listOf(Color(0xEE161C23), Color(0xEE0D1116))),
+        recessedGutterColor = null,
+        outerBorderColor = HudIvory.copy(alpha = 0.30f),
+        outerBorderWidth = 0.9.dp,
+        innerPlateBorderColor = null,
+        modifier = modifier
+            .width(108.dp * scale)
+            .height(23.dp * scale)
+            .testTag(capsuleTestTag),
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 6.5.dp * scale, end = 2.dp * scale),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_coin_fg_silver),
+                    contentDescription = stringResource(R.string.cb_cd_coin),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(13.5.dp * scale),
+                )
+                Spacer(modifier = Modifier.width(4.dp * scale))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = toPersianDigits(clampedCoins),
+                        style = TextStyle(
+                            fontFamily = VazirmatnFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = (10.2f * scale).sp,
+                            shadow = Shadow(
+                                color = Color(0xCC000000),
+                                offset = Offset(0f, 1.2f),
+                                blurRadius = 2.5f,
+                            ),
+                        ),
+                        color = HudIvory,
+                        textAlign = TextAlign.Start,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(21.dp * scale)
+                        .fillMaxHeight()
+                        .clip(ChamferedShape(4.dp * scale))
+                        .clickable(
+                            interactionSource = addInteraction,
+                            indication = ripple(color = HudIvory.copy(alpha = 0.4f)),
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.cb_cd_add_coins),
+                        ) {
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddCoinsClick()
+                        }
+                        .testTag(addButtonTestTag),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        // Hairline divider separating balance from integrated '+' button
+                        drawLine(
+                            color = HudIvory.copy(alpha = 0.18f),
+                            start = Offset(0.5.dp.toPx(), size.height * 0.20f),
+                            end = Offset(0.5.dp.toPx(), size.height * 0.80f),
+                            strokeWidth = 0.75.dp.toPx(),
+                        )
+                        val cx = size.width * 0.52f
+                        val cy = size.height * 0.50f
+                        val half = 3.8.dp.toPx() * scale
+                        val stroke = 1.45.dp.toPx() * scale
+                        drawLine(
+                            color = HudIvory,
+                            start = Offset(cx - half, cy),
+                            end = Offset(cx + half, cy),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = HudIvory,
+                            start = Offset(cx, cy - half),
+                            end = Offset(cx, cy + half),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
             }
         }
     }

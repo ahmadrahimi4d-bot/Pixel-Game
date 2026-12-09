@@ -19,6 +19,7 @@
     <string name="cb_cd_sort">مرتب‌سازی کوله‌پشتی</string>
     <string name="cb_cd_edit_name">ویرایش نام بازیکن</string>
     <string name="cb_cd_coin">سکه</string>
+    <string name="cb_cd_add_coins">رفتن به فروشگاه سکه</string>
     <string name="cb_cd_pixel_character">نمای کاراکتر پیکسل</string>
     <string name="cb_action_use">استفاده</string>
     <string name="cb_action_split">تقسیم</string>

@@ -37,10 +37,14 @@
 3. **حفظ ماژول‌های آفلاین + ابری آماده:**
    - بازی پیش‌فرض آفلاین با `GameRepository(context, cloudSyncEnabled = false)` و `SharedPreferences` (`LOCAL_USER_ID`) اجرا می‌شود.
    - فایل‌های `app/google-services.json`, `firestore.rules`, `FirestoreModels.kt`, `FirestoreErrorHandler.kt` و بخش ابری `GameRepository` برای فعال‌سازی آینده در تنظیمات حفظ شده‌اند.
+4. **کسب اجازه قبل از ساخت هر فایل (حتی PDF) — الزامی:**
+   - برای ساخت هر فایل جدیدی (فایل کد، PDF، تصویر یا سند) حتماً ابتدا از کاربر اجازه گرفته شود و بدون اجازه هیچ فایلی ساخته نشود.
+5. **ظاهر HUD و رابط کاربری با نظر مستقیم کاربر:**
+   - ظاهر HUD و صفحات جدید را خود کاربر مشخص می‌کند؛ قبل از تعیین جزئیات ظاهری توسط کاربر یا دریافت تایید او، طراحی جدید یا فایل پروپوزال ساخته نشود.
 
 ---
 
-## ۴. وضعیت دقیق کدهای فعلی (به‌روزشده در ۲۰۲۶-۱۲-۰۶)
+## ۴. وضعیت دقیق کدهای فعلی (به‌روزشده در ۲۰۲۶-۱۲-۰۷)
 ### ۱) HUD اصلی بازی (`GameHudScreen.kt` + `components/Hud*.kt`) — بازطراحی مینیمال `#F1EDE8` ✅
 - `app/src/main/java/com/example/ui/GameHudScreen.kt` — نمایشگر HUD مینیمال مطابق `HUD_Main_Screen_Proposal.pdf`:
   - بالا-چپ (`HudPlayerStatusCluster`): نوار سلامت قرمز مورب، نوار باریک XP سفید، عدد سطح.
@@ -54,15 +58,16 @@
 ### ۲) هاب تمام‌صفحه‌ی شخصیت و کوله‌پشتی (`CharacterBackpackHubScreen.kt`) — منطبق با صفحه ۱ PDF ✅
 - **`app/src/main/java/com/example/ui/CharacterBackpackHubScreen.kt`**:
   - تمام‌صفحه روی `img_forest_menu_backdrop` با لایه تاریک `Color(0xDC080B0F) -> Color(0xE806080B)`.
-  - ریل عمودی سمت چپ (`47.dp`): دکمه بستن `X` (`ic_cb_close` بدون خط جداکننده افقی زیرش) + ۵ تب عمودی (`کوله‌پشتی`، `ساخت وسایل`، `ساخت کارگاه`، `مأموریت‌ها`، `فروشگاه`)؛ تب فعال با قاب پخ‌خورده سه‌لایه و الماس سفید هم‌تراز روی خط جداکننده‌ی عمودی.
+  - ریل عمودی سمت چپ (`47.dp`): دکمه بستن `X` (`ic_cb_close` بدون خط جداکننده افقی زیرش) + ۵ تب عمودی (`کوله‌پشتی`، `ساخت وسایل`، `ساخت کارگاه`، `مأموریت‌ها`، `فروشگاه`)؛ تب فعال روی `ui_cb_slot_selected.png` و الماس سفید هم‌تراز روی خط جداکننده‌ی عمودی.
   - پیام اعلان (`hub_feedback_pill`) فقط در رویدادهای واقعی (خانه قفل، استفاده، تقسیم، حذف، افزایش فضا، مرتب‌سازی) و در `top = 34.dp` زیر ردیف هدر ظاهر می‌شود تا نام «پیکسل» و کپسول سکه را نپوشاند.
   - پشتیبانی از پنجره ویرایش نام بازیکن (`PlayerRenameOverlay`) با لمس نام «پیکسل» یا آیکون مداد (`ic_cb_pencil`).
-  - *تب‌های غیر از کوله‌پشتی (`CRAFT`, `WORKSHOP`, `MISSIONS`, `SHOP`) فعلاً دارای `HubTabStagePlaceholder` تمیز و دکمه بازگشت هستند و طراحی اختصاصی صفحات ۲ به بعد PDF برای آن‌ها در گام‌های بعدی انجام می‌شود.*
+  - *تب‌های غیر از کوله‌پشتی (`CRAFT`, `WORKSHOP`, `MISSIONS`, `SHOP`) فعلاً دارای `HubTabStagePlaceholder` تمیز و دکمه بازگشت هستند و در گام بعدی به ترتیب اولویت (شروع از تب Build / ساخت وسایل) طراحی می‌شوند.*
 - **`app/src/main/java/com/example/ui/CharacterAndBackpackPanels.kt`**:
-  - **پنل چپ (شخصیت):** هدر (`سطح ۵` در چپ، `پیکسل` + مداد در راست)، نوار سلامت قرمز مورب (`۷۸ / ۱۰۰`) + نوار باریک XP، ۳ جایگاه ابزار چپ (`49.dp`) + محفظه تیره مرکزی نمایش شخصیت با نور پس‌زمینه نرم (بدون برش دایره‌ای)، تصویر `img_pixel_character.png` (`0.90f` ارتفاع) روی تصویر پایه مداری اختصاصی `ui_cb_pedestal_robot.png` + ۲ جایگاه سلاح راست، و دو نوار پایین انرژی (`۸۴ / ۱۰۰`) و روغن (`۶۲ / ۱۰۰`).
+  - **پنل چپ (شخصیت):** هدر (`سطح ۵` در چپ، `پیکسل` + مداد در راست)، نوار سلامت قرمز مورب (`۷۸ / ۱۰۰`) + نوار باریک XP، ۳ جایگاه ابزار چپ (`49.dp`) + محفظه تیره مرکزی نمایش شخصیت با نور پس‌زمینه نرم، تصویر پایه مداری `ui_cb_pedestal_robot.png` (`504×210`) + سایه تماس بیضی‌شکل نرم و دوتایی زیر کفش‌ها + تصویر `img_pixel_character.png` (تراز افقی `-pixelWidth * 0.038f` و عمودی `pedestalCenterFromBottom - 6.dp * scale` دقیقاً وسط حلقه داخلی پایه) + ۲ جایگاه سلاح راست، و دو نوار پایین انرژی (`۸۴ / ۱۰۰`) و روغن (`۶۲ / ۱۰۰`).
   - **پنل راست (کوله‌پشتی):** هدر (کپسول تکی سکه با `ic_coin_fg_silver` و عدد `۲۴۰` در چپ + عنوان `کوله‌پشتی` و آیکون مرتب‌سازی `ic_cb_sort` معکوس در راست)، شبکه ۵×۵ با خانه‌های مربعی دقیق ۱:۱ هم‌عرض با هدر و دکمه‌های پایین (۱۰ خانه قفل‌گشایی‌شده + ۱۵ خانه قفل‌شده مشکی مطلق)، و ۴ دکمه اکشن پایین (`افزایش فضا | پاک کردن | تقسیم | استفاده` با ارتفاع `29.dp` و تصاویر `ui_cb_btn_active.png` و `ui_cb_btn_standard.png`).
 - **`app/src/main/java/com/example/ui/components/CharacterBackpackPrimitives.kt`**:
-  - پیاده‌سازی `CharacterBackpackSlotBox` با تصاویر اختصاصی `res/drawable/` (`ui_cb_slot_unlocked.png`، `ui_cb_slot_selected.png`، `ui_cb_slot_locked.png`) و `BackpackActionButton` با `ui_cb_btn_active.png` / `ui_cb_btn_standard.png`، به همراه `ChamferedHudSurface`، `SlantedHudMetricBar` با اعداد خط‌دورگیری‌شده (`HudOutlinedText`) و `CharacterBackpackItemGlyph`. (تب فعال ریل عمودی چپ نیز از `ui_cb_slot_selected.png` استفاده می‌کند.)
+  - پیاده‌سازی `CharacterBackpackSlotBox` با تصاویر اختصاصی `res/drawable/` (`ui_cb_slot_unlocked.png`، `ui_cb_slot_selected.png`، `ui_cb_slot_locked.png`) و `BackpackActionButton` با `ui_cb_btn_active.png` / `ui_cb_btn_standard.png` و فونت غیـربولدِ کوچک‌تر (`FontWeight.Normal`، `7.8f * scale` sp، آیکون `10.5.dp * scale`)، به همراه `ChamferedHudSurface`، `SlantedHudMetricBar` با اعداد خط‌دورگیری‌شده (`HudOutlinedText`) و `CharacterBackpackItemGlyph`.
+  - *موارد جزئی باقیمانده برای پولیش بعدی در تب کوله‌پشتی (در صورت نیاز):* جایگزینی آیکون‌های کدی `Canvas` برای منابع و لوت شکار (`branch`, `flint`, `fiber`, `rope`, `wood`, `stone`, `clay`, `meat_raw`, `hide`, `fat`, `bone`, `sinew`, `feather`) با تصاویر PNG اختصاصی، و تفکیک آیکون `stone_spear` / `stone_sickle`.
 - **`app/src/main/java/com/example/ui/FullScreenSubPages.kt`**:
   - صفحات تمام‌صفحه دفترچه کاوشگر (`FullScreenExplorerNotebookPage`) و تنظیمات (`FullScreenSettingsPage` شامل سوییچ لرزش، ذرات محیطی، شفافیت HUD و بازپخش مقدمه).
 
@@ -78,15 +83,14 @@
 ## ۵. وضعیت آخرین بیلد و تست‌ها (تاییدشده)
 - `compile_applet`: **موفق ✅** (`Build succeeded - the applet is compiled`)
 - `gradle :app:testDebugUnitTest`: **موفق ✅** (`BUILD SUCCESSFUL` — شامل تست‌های `ExampleRobolectricTest`)
-- خروجی بصری `CharacterBackpackHubScreen` در هر دو حالت پیش‌فرض و خانه‌های پر/انتخاب‌شده با Robolectric Native Graphics (`1600×760`) رندر و با `/public/assets/aistudio/image_fd083099.png` مقایسه و همسان‌سازی شده است.
+- خروجی بصری `CharacterBackpackHubScreen` با دارایی‌های نهایی (`ui_cb_slot_*`، `ui_cb_btn_*`، `ui_cb_pedestal_robot`، سایه تماس دوکفشی، جای‌گذاری دقیق پیکسل وسط حلقه داخلی پایه و فونت غیربولد دکمه‌ها) در رندر Robolectric Native Graphics (`1600×760`) بازبینی و با `Character_Backpack_Panel_Proposal.pdf` همسان‌سازی شده است.
 
 ---
 
 ## ۶. نقطه ادامه برای چت بعدی
-در چت بعدی طبق دستور کاربر یکی از مسیرهای زیر ادامه داده می‌شود:
-1. طراحی و پیاده‌سازی صفحات اختصاصی سایر تب‌های هاب طبق PDFهای پروژه:
-   - تب **ساخت وسایل (`CRAFT`)**
-   - تب **ساخت کارگاه (`WORKSHOP`)**
-   - تب **مأموریت‌ها (`MISSIONS`)**
-   - تب **فروشگاه (`SHOP`)**
-2. یا اتصال مجدد صحنه‌ی سه‌بعدی `FilamentForestSceneView` زیر HUD مینیمال جدید و ادامه‌ی گام **۲-۳ نقشه راه** (سیستم ساخت‌وساز گریدمحور).
+**گام فوری بعدی طبق دستور کاربر:**
+1. **تب Build (`CRAFT` / «ساخت وسایل»):**
+   - منتظر دستور و توضیحات خود کاربر درباره ظاهر دقیق و چیدمان دلخواه برای تب Build (و در صورت نیاز، گرفتن اجازه قبل از ساخت هر فایل PDF یا کد).
+2. **گام‌های بعدی پس از Build:**
+   - طراحی و پیاده‌سازی تب‌های **کارگاه (`WORKSHOP`)**، **مأموریت‌ها (`MISSIONS`)** و **فروشگاه (`SHOP`)** مطابق نظر کاربر و با کسب اجازه قبل از ایجاد فایل‌ها.
+   - اتصال مجدد صحنه‌ی سه‌بعدی `FilamentForestSceneView` زیر HUD و ادامه‌ی گام **۲-۳ نقشه راه** (سیستم ساخت‌وساز گریدمحور).

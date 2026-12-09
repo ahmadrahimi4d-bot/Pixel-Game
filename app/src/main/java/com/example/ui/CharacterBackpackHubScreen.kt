@@ -232,6 +232,9 @@ fun CharacterBackpackHubScreen(
                                             selectedSlotIndex = null
                                             viewModel.sortBackpackInventory()
                                         },
+                                        onAddCoinsClick = {
+                                            activeTab = CharacterHubTab.SHOP
+                                        },
                                         onSlotClick = { slotIdx, _, unlocked ->
                                             if (!unlocked) {
                                                 viewModel.postHudFeedback("این خانه قفل است — با «افزایش فضا» باز می‌شود")

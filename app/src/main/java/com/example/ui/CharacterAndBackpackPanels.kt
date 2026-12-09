@@ -49,6 +49,7 @@ import com.example.game.GameItemCatalog
 import com.example.ui.components.BackpackActionButton
 import com.example.ui.components.ChamferedHudSurface
 import com.example.ui.components.CharacterBackpackSlotBox
+import com.example.ui.components.HubCoinCapsule
 import com.example.ui.components.HudCleanText
 import com.example.ui.components.SlantedHudMetricBar
 import com.example.ui.components.toPersianDigits
@@ -396,6 +397,7 @@ fun BackpackWindowPanel(
     selectedSlotIndex: Int?,
     scale: Float,
     onSortClick: () -> Unit,
+    onAddCoinsClick: () -> Unit,
     onSlotClick: (slotIndex: Int, entry: InventoryEntryDoc?, unlocked: Boolean) -> Unit,
     onUseClick: () -> Unit,
     onSplitClick: () -> Unit,
@@ -434,7 +436,7 @@ fun BackpackWindowPanel(
                 .width(gridSize)
                 .fillMaxHeight(),
         ) {
-            // Unified Top Header Row: Left = Compact Silver FG Coin Capsule, Right = "کوله‌پشتی" + Bare Sort Icon
+            // Unified Top Header Row: Left = Fixed 6-digit Silver FG Coin Capsule (+ button inside), Right = "کوله‌پشتی" + Bare Sort Icon
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -442,41 +444,13 @@ fun BackpackWindowPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ChamferedHudSurface(
-                    chamfer = 6.dp * scale,
-                    fillBrush = Brush.verticalGradient(listOf(Color(0xEE161C23), Color(0xEE0D1116))),
-                    recessedGutterColor = null,
-                    outerBorderColor = HudIvory.copy(alpha = 0.30f),
-                    outerBorderWidth = 0.9.dp,
-                    innerPlateBorderColor = null,
-                    modifier = Modifier
-                        .height(22.dp * scale)
-                        .testTag("backpack_coin_capsule"),
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(horizontal = 8.dp * scale),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.5.dp * scale),
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_coin_fg_silver),
-                                contentDescription = stringResource(R.string.cb_cd_coin),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(14.5.dp * scale),
-                            )
-                            HudCleanText(
-                                text = toPersianDigits(profile.coins.toInt().coerceAtLeast(0)),
-                                fontSize = (11.0f * scale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = HudIvory,
-                                layoutDirection = LayoutDirection.Ltr,
-                            )
-                        }
-                    }
-                }
+                HubCoinCapsule(
+                    coins = profile.coins,
+                    scale = scale,
+                    onAddCoinsClick = onAddCoinsClick,
+                    capsuleTestTag = "backpack_coin_capsule",
+                    addButtonTestTag = "backpack_coin_add_button",
+                )
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
