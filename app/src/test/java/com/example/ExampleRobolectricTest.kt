@@ -94,6 +94,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("craft_blueprints_panel").assertIsDisplayed()
     composeRule.onNodeWithTag("craft_panel_title").assertIsDisplayed()
     composeRule.onNodeWithTag("blueprint_detail_title").assertIsDisplayed()
+    composeRule.onNodeWithTag("blueprint_crit_row").assertIsDisplayed()
+    composeRule.onNodeWithTag("blueprint_description_text").assertIsDisplayed()
     composeRule.onNodeWithTag("blueprint_craft_button").assertIsDisplayed()
 
     composeRule.onNodeWithTag("blueprint_craft_button").performClick()
@@ -101,6 +103,11 @@ class ExampleRobolectricTest {
     Shadows.shadowOf(Looper.getMainLooper()).idle()
     val invAfterCraft = repo.observeInventory(GameRepository.LOCAL_USER_ID).first()
     assertTrue(invAfterCraft.any { it.itemId == "stone_axe" && it.quantity >= 1L })
+
+    composeRule.onNodeWithTag("blueprint_slot_craft_rope_fiber").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("blueprint_crit_row").assertDoesNotExist()
+    composeRule.onNodeWithTag("blueprint_description_text").assertIsDisplayed()
 
     composeRule.onNodeWithTag("blueprint_slot_craft_stone_spear").performClick()
     composeRule.waitForIdle()

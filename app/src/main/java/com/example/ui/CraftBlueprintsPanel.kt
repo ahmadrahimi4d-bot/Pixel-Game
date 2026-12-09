@@ -378,9 +378,12 @@ private fun BlueprintDetailsPanelBox(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 13.dp * scale, vertical = 10.dp * scale),
+                .padding(horizontal = 13.dp * scale, vertical = 9.dp * scale),
         ) {
-            val paperRowHeight = minOf(118.dp * scale, (maxHeight * 0.37f).coerceAtLeast(88.dp))
+            val paperRowHeight = minOf(110.dp * scale, (maxHeight * 0.34f).coerceAtLeast(84.dp))
+            val outputDef = remember(recipe.outputItemId) { GameItemCatalog.getItem(recipe.outputItemId) }
+            val showCritChance = (outputDef?.isWeapon == true || outputDef?.isTool == true) &&
+                recipe.critChancePercent > 0
 
             Column(modifier = Modifier.fillMaxSize()) {
                 // 1. Top-Center Item Title
@@ -440,14 +443,14 @@ private fun BlueprintDetailsPanelBox(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp * scale))
+                Spacer(modifier = Modifier.height(5.dp * scale))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(0.8.dp)
                         .background(HudIvory.copy(alpha = 0.14f)),
                 )
-                Spacer(modifier = Modifier.height(5.5.dp * scale))
+                Spacer(modifier = Modifier.height(5.dp * scale))
 
                 // 3. Strictly Persian RTL details inline directly next to their values/stars
                 val starsText = buildString {
@@ -461,27 +464,30 @@ private fun BlueprintDetailsPanelBox(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.5.dp * scale),
+                        verticalArrangement = Arrangement.spacedBy(3.5.dp * scale),
                         horizontalAlignment = Alignment.Start,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp * scale),
-                        ) {
-                            HudCleanText(
-                                text = stringResource(R.string.bp_label_crit_chance),
-                                fontSize = (9.1f * scale).sp,
-                                fontWeight = FontWeight.Medium,
-                                color = HudIvory.copy(alpha = 0.84f),
-                                layoutDirection = LayoutDirection.Rtl,
-                            )
-                            HudCleanText(
-                                text = "${toPersianDigits(recipe.critChancePercent)}٪",
-                                fontSize = (9.4f * scale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF0C66B),
-                                layoutDirection = LayoutDirection.Rtl,
-                            )
+                        if (showCritChance) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp * scale),
+                                modifier = Modifier.testTag("blueprint_crit_row"),
+                            ) {
+                                HudCleanText(
+                                    text = stringResource(R.string.bp_label_crit_chance),
+                                    fontSize = (9.0f * scale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = HudIvory.copy(alpha = 0.84f),
+                                    layoutDirection = LayoutDirection.Rtl,
+                                )
+                                HudCleanText(
+                                    text = "${toPersianDigits(recipe.critChancePercent)}٪",
+                                    fontSize = (9.2f * scale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF0C66B),
+                                    layoutDirection = LayoutDirection.Rtl,
+                                )
+                            }
                         }
 
                         Row(
@@ -490,7 +496,7 @@ private fun BlueprintDetailsPanelBox(
                         ) {
                             HudCleanText(
                                 text = stringResource(R.string.bp_label_blueprint_level),
-                                fontSize = (9.1f * scale).sp,
+                                fontSize = (9.0f * scale).sp,
                                 fontWeight = FontWeight.Medium,
                                 color = HudIvory.copy(alpha = 0.84f),
                                 layoutDirection = LayoutDirection.Rtl,
@@ -499,7 +505,7 @@ private fun BlueprintDetailsPanelBox(
                                 text = starsText,
                                 style = TextStyle(
                                     fontFamily = VazirmatnFontFamily,
-                                    fontSize = (10.5f * scale).sp,
+                                    fontSize = (10.2f * scale).sp,
                                     letterSpacing = 1.sp,
                                 ),
                                 color = Color(0xFFF2C654),
@@ -509,15 +515,36 @@ private fun BlueprintDetailsPanelBox(
 
                         HudCleanText(
                             text = recipe.displayWorkbenchFa(),
-                            fontSize = (9.2f * scale).sp,
+                            fontSize = (9.0f * scale).sp,
                             fontWeight = FontWeight.Medium,
                             color = Color(0xFF9AC5F4),
                             layoutDirection = LayoutDirection.Rtl,
                         )
+
+                        val descriptionText = outputDef?.descriptionFa.orEmpty()
+                        if (descriptionText.isNotBlank()) {
+                            Text(
+                                text = descriptionText,
+                                style = TextStyle(
+                                    fontFamily = VazirmatnFontFamily,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = (7.9f * scale).sp,
+                                    lineHeight = (10.6f * scale).sp,
+                                ),
+                                color = HudIvory.copy(alpha = 0.68f),
+                                textAlign = TextAlign.Start,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 1.5.dp * scale)
+                                    .testTag("blueprint_description_text"),
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.5.dp * scale))
+                Spacer(modifier = Modifier.height(5.5.dp * scale))
 
                 // 4. Required Materials Header + Horizontally Scrollable Square Slots
                 Box(
@@ -526,20 +553,21 @@ private fun BlueprintDetailsPanelBox(
                 ) {
                     HudCleanText(
                         text = stringResource(R.string.bp_label_materials),
-                        fontSize = (9.8f * scale).sp,
+                        fontSize = (9.6f * scale).sp,
                         fontWeight = FontWeight.SemiBold,
                         color = HudIvory,
                         layoutDirection = LayoutDirection.Rtl,
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.5.dp * scale))
+                Spacer(modifier = Modifier.height(4.dp * scale))
 
                 val ingredientEntries = remember(recipe.recipeId) { recipe.ingredients.entries.toList() }
+                val matSlotSize = 46.dp * scale
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp * scale)
+                        .height(matSlotSize)
                         .testTag("blueprint_materials_row"),
                     horizontalArrangement = Arrangement.spacedBy(5.5.dp * scale),
                     verticalAlignment = Alignment.CenterVertically,
@@ -555,7 +583,7 @@ private fun BlueprintDetailsPanelBox(
                             required = reqQty,
                             scale = scale,
                             modifier = Modifier
-                                .size(48.dp * scale)
+                                .size(matSlotSize)
                                 .testTag("blueprint_material_slot_$matId"),
                         )
                     }
@@ -600,11 +628,23 @@ private fun BlueprintPaperSheet(
                 .fillMaxSize()
                 .padding(horizontal = 10.dp * scale, vertical = 10.dp * scale),
         ) {
+            if (recipe.rarity.usesDarkPaperInk()) {
+                CharacterBackpackItemGlyph(
+                    itemId = recipe.outputItemId,
+                    iconDescription = null,
+                    alpha = 1f,
+                    tintOverride = Color(0x521E150A),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(x = 0.8.dp * scale, y = 1.4.dp * scale)
+                        .padding(bottom = 8.dp * scale)
+                        .size(46.dp * scale),
+                )
+            }
             CharacterBackpackItemGlyph(
                 itemId = recipe.outputItemId,
                 iconDescription = recipe.displayTitleFa(),
-                alpha = 0.96f,
-                tintOverride = if (recipe.rarity.usesDarkPaperInk()) Color(0xFF2D2113) else null,
+                alpha = 0.98f,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(bottom = 8.dp * scale)
