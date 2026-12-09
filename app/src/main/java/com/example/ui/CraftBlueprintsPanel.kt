@@ -88,8 +88,6 @@ private fun BlueprintRarity.paperDrawableRes(): Int = when (this) {
     BlueprintRarity.MYTHIC -> R.drawable.ui_bp_paper_mythic
 }
 
-private fun BlueprintRarity.usesDarkPaperInk(): Boolean = this == BlueprintRarity.COMMON
-
 @Composable
 fun CraftBlueprintsPanel(
     profile: PlayerProfileDoc,
@@ -615,7 +613,8 @@ private fun BlueprintPaperSheet(
     scale: Float,
     modifier: Modifier = Modifier,
 ) {
-    val textColor = if (recipe.rarity.usesDarkPaperInk()) Color(0xFF2D2113) else Color(0xFFF6F2E9)
+    val isCommonCream = recipe.rarity == BlueprintRarity.COMMON
+    val textColor = Color(0xFFF6F2E9)
     Box(modifier = modifier) {
         Image(
             painter = painterResource(id = recipe.rarity.paperDrawableRes()),
@@ -628,12 +627,12 @@ private fun BlueprintPaperSheet(
                 .fillMaxSize()
                 .padding(horizontal = 10.dp * scale, vertical = 10.dp * scale),
         ) {
-            if (recipe.rarity.usesDarkPaperInk()) {
+            if (isCommonCream) {
                 CharacterBackpackItemGlyph(
                     itemId = recipe.outputItemId,
                     iconDescription = null,
                     alpha = 1f,
-                    tintOverride = Color(0x521E150A),
+                    tintOverride = Color(0x5A160F06),
                     modifier = Modifier
                         .align(Alignment.Center)
                         .offset(x = 0.8.dp * scale, y = 1.4.dp * scale)
@@ -651,15 +650,12 @@ private fun BlueprintPaperSheet(
                     .size(46.dp * scale),
             )
 
-            Text(
+            HudCleanText(
                 text = recipe.rarity.titleFa,
-                style = TextStyle(
-                    fontFamily = VazirmatnFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (7.2f * scale).sp,
-                ),
-                color = textColor.copy(alpha = 0.86f),
-                maxLines = 1,
+                fontSize = (7.4f * scale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor.copy(alpha = 0.92f),
+                layoutDirection = LayoutDirection.Rtl,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
