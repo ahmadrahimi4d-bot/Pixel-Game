@@ -765,22 +765,36 @@ class GameRepository(
     }
 
     suspend fun craftItem(recipe: CraftingRecipeDef): Result<GatherAwardResult> {
+        val currentProfile = localProfileFlow.value
+        recipe.lockReasonFor(
+            playerLevel = currentProfile.level,
+            workshopRepaired = currentProfile.workshopRepaired,
+        )?.let { lockReason ->
+            return Result.failure(IllegalStateException(lockReason))
+        }
         val currentInv = localInventoryFlow.value.toMutableList()
         for ((reqId, reqQty) in recipe.ingredients) {
-            val owned = currentInv.firstOrNull { it.itemId == reqId }?.quantity ?: 0L
+            val owned = currentInv.filter { it.itemId == reqId }.sumOf { it.quantity }
             if (owned < reqQty) {
                 return Result.failure(IllegalStateException("مواد اولیه کافی نیست"))
             }
         }
         recipe.ingredients.forEach { (reqId, reqQty) ->
-            val idx = currentInv.indexOfFirst { it.itemId == reqId }
-            if (idx >= 0) {
-                val left = (currentInv[idx].quantity - reqQty).coerceAtLeast(0L)
-                if (left <= 0L) {
-                    currentInv.removeAt(idx)
-                } else {
-                    currentInv[idx] = currentInv[idx].copy(quantity = left)
+            var remainingToConsume = reqQty
+            var idx = currentInv.lastIndex
+            while (idx >= 0 && remainingToConsume > 0L) {
+                val entry = currentInv[idx]
+                if (entry.itemId == reqId && entry.quantity > 0L) {
+                    val take = minOf(entry.quantity, remainingToConsume)
+                    val left = entry.quantity - take
+                    remainingToConsume -= take
+                    if (left <= 0L) {
+                        currentInv.removeAt(idx)
+                    } else {
+                        currentInv[idx] = entry.copy(quantity = left)
+                    }
                 }
+                idx--
             }
         }
         val outDef = GameItemCatalog.getItem(recipe.outputItemId)

@@ -113,6 +113,16 @@ fun CharacterBackpackHubScreen(
         map
     }
 
+    val inventoryCounts = remember(inventory) {
+        val map = LinkedHashMap<String, Long>()
+        inventory.forEach { entry ->
+            if (entry.quantity > 0L) {
+                map[entry.itemId] = (map[entry.itemId] ?: 0L) + entry.quantity
+            }
+        }
+        map
+    }
+
     val backpackSlots = remember(inventory, slottedSet, profile.backpackCapacity) {
         val cap = profile.backpackCapacity.coerceIn(
             GameRepository.BASE_BACKPACK_CAPACITY,
@@ -277,7 +287,21 @@ fun CharacterBackpackHubScreen(
                                 }
                             }
 
-                            CharacterHubTab.CRAFT,
+                            CharacterHubTab.CRAFT -> {
+                                CraftBlueprintsPanel(
+                                    profile = profile,
+                                    inventoryCounts = inventoryCounts,
+                                    scale = scale,
+                                    onAddCoinsClick = {
+                                        activeTab = CharacterHubTab.SHOP
+                                    },
+                                    onCraftClick = { recipe ->
+                                        viewModel.craftRecipe(recipe)
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
                             CharacterHubTab.WORKSHOP,
                             CharacterHubTab.MISSIONS,
                             CharacterHubTab.SHOP -> {
@@ -456,7 +480,7 @@ private fun LeftVerticalTabRail(
 }
 
 @Composable
-private fun VerticalDiamondDivider(
+internal fun VerticalDiamondDivider(
     diamondRadius: Dp,
     diamondCenterYOverridePx: Float? = null,
     onRootTopY: ((Float) -> Unit)? = null,

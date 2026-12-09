@@ -18,8 +18,21 @@ enum class ToolRole {
 
 enum class CraftingStation(val titleFa: String) {
     HAND("ساخت دستی"),
-    WORKSHOP("کارگاه تعمیرشده"),
+    WORKSHOP("کارگاه باستانی"),
 }
+
+enum class BlueprintRarity(val titleFa: String) {
+    COMMON("عادی"),
+    RARE("کمیاب"),
+    EPIC("حماسی"),
+    LEGENDARY("افسانه‌ای"),
+    MYTHIC("اسطوره‌ای"),
+}
+
+data class BlueprintStatSpec(
+    val labelFa: String,
+    val valueFa: String,
+)
 
 data class GameItemDef(
     val id: String,
@@ -44,7 +57,46 @@ data class CraftingRecipeDef(
     val ingredients: Map<String, Long>,
     val station: CraftingStation,
     val xpReward: Long,
-)
+    val titleFa: String = "",
+    val rarity: BlueprintRarity = BlueprintRarity.COMMON,
+    val requiredLevel: Int = 1,
+    val blueprintLevel: Int = 1,
+    val critChancePercent: Int = 0,
+    val workbenchTitleFa: String = "",
+    val stats: List<BlueprintStatSpec> = emptyList(),
+) {
+    fun displayTitleFa(): String = titleFa.ifBlank { GameItemCatalog.titleOf(outputItemId) }
+
+    fun displayWorkbenchFa(): String = workbenchTitleFa.ifBlank {
+        when (station) {
+            CraftingStation.HAND -> "ساخت دستی در طبیعت"
+            CraftingStation.WORKSHOP -> "ساخت در کارگاه باستانی"
+        }
+    }
+
+    fun isUnlockedFor(playerLevel: Long, workshopRepaired: Boolean): Boolean {
+        if (playerLevel < requiredLevel) return false
+        if (station == CraftingStation.WORKSHOP && !workshopRepaired) return false
+        return true
+    }
+
+    fun lockReasonFor(playerLevel: Long, workshopRepaired: Boolean): String? {
+        if (station == CraftingStation.WORKSHOP && !workshopRepaired) {
+            return "تعمیر کارگاه باستانی مورد نیاز است"
+        }
+        if (playerLevel < requiredLevel) {
+            return "سطح ${toPersianDigits(requiredLevel)} شخصیت مورد نیاز است"
+        }
+        return null
+    }
+
+    private fun toPersianDigits(num: Int): String {
+        val map = charArrayOf('۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹')
+        return num.toString().map { ch ->
+            if (ch in '0'..'9') map[ch - '0'] else ch
+        }.joinToString("")
+    }
+}
 
 object GameItemCatalog {
     const val STONE_TOOL_MAX_DURABILITY = 60L
@@ -106,7 +158,18 @@ object GameItemCatalog {
             maxDurability = STONE_TOOL_MAX_DURABILITY,
             attackMultiplier = 1.3f,
         ),
-        // Weapons (Durability 60)
+        GameItemDef(
+            id = "bone_axe",
+            titleFa = "تبر استخوانی",
+            subtitleFa = "برش سریع تنه درختان تنومند",
+            descriptionFa = "تبر تقویت‌شده با تیغه استخوان صیقلی و بست رگ‌وپی برای برش سریع‌تر درختان کهنسال.",
+            category = ItemCategory.TOOL,
+            toolRole = ToolRole.AXE,
+            tier = 2,
+            maxDurability = 110L,
+            attackMultiplier = 2.2f,
+        ),
+        // Weapons
         GameItemDef(
             id = "wooden_club",
             titleFa = "چماق چوبی",
@@ -128,6 +191,39 @@ object GameItemCatalog {
             tier = 1,
             maxDurability = STONE_TOOL_MAX_DURABILITY,
             attackMultiplier = 2.4f,
+        ),
+        GameItemDef(
+            id = "forest_bow",
+            titleFa = "کمان جنگلی",
+            subtitleFa = "شکار دقیق از فاصله دور",
+            descriptionFa = "کمان کشسان ساخته‌شده از شاخه منعطف و رگ‌وپی برای هدف‌گیری شکارهای سریع جنگل.",
+            category = ItemCategory.WEAPON,
+            toolRole = ToolRole.MELEE_WEAPON,
+            tier = 2,
+            maxDurability = 95L,
+            attackMultiplier = 2.9f,
+        ),
+        GameItemDef(
+            id = "heavy_spear",
+            titleFa = "نیزه شکارچی",
+            subtitleFa = "تیغه‌ی ترکیبی استخوان و چخماق",
+            descriptionFa = "نیزه‌ی حرفه‌ای کارگاهی با نفوذ بالا و دوام طولانی برای نبرد با شکارچیان درشت‌جثه.",
+            category = ItemCategory.WEAPON,
+            toolRole = ToolRole.MELEE_WEAPON,
+            tier = 3,
+            maxDurability = 140L,
+            attackMultiplier = 3.4f,
+        ),
+        GameItemDef(
+            id = "guardian_club",
+            titleFa = "گرز نگهبان",
+            subtitleFa = "سلاح افسانه‌ای نبردهای سخت",
+            descriptionFa = "گرز سنگین استخوانی و سنگی پوشیده با چرم دباغی‌شده که ضربات سنگین و کوبنده وارد می‌کند.",
+            category = ItemCategory.WEAPON,
+            toolRole = ToolRole.MELEE_WEAPON,
+            tier = 4,
+            maxDurability = 180L,
+            attackMultiplier = 4.2f,
         ),
         // Resources & Intermediates
         GameItemDef(
@@ -253,36 +349,24 @@ object GameItemCatalog {
 
     val recipes: List<CraftingRecipeDef> = listOf(
         CraftingRecipeDef(
-            recipeId = "craft_rope_fiber",
-            outputItemId = "rope",
-            outputQty = 1L,
-            ingredients = mapOf("fiber" to 3L),
-            station = CraftingStation.HAND,
-            xpReward = 8L,
-        ),
-        CraftingRecipeDef(
-            recipeId = "craft_rope_branch",
-            outputItemId = "rope",
-            outputQty = 1L,
-            ingredients = mapOf("branch" to 2L),
-            station = CraftingStation.HAND,
-            xpReward = 8L,
-        ),
-        CraftingRecipeDef(
-            recipeId = "craft_rope_trap",
-            outputItemId = "rope_trap",
-            outputQty = 1L,
-            ingredients = mapOf("branch" to 4L, "rope" to 3L),
-            station = CraftingStation.HAND,
-            xpReward = 20L,
-        ),
-        CraftingRecipeDef(
             recipeId = "craft_stone_axe",
             outputItemId = "stone_axe",
             outputQty = 1L,
             ingredients = mapOf("branch" to 2L, "flint" to 2L, "rope" to 1L),
             station = CraftingStation.HAND,
             xpReward = 22L,
+            titleFa = "تبر سنگی",
+            rarity = BlueprintRarity.COMMON,
+            requiredLevel = 1,
+            blueprintLevel = 2,
+            critChancePercent = 10,
+            workbenchTitleFa = "ساخت دستی در طبیعت",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۲۴"),
+                BlueprintStatSpec("سرعت ضربه", "۱.۲ / ثانیه"),
+                BlueprintStatSpec("محدوده ضربه", "۱.۸ متر"),
+                BlueprintStatSpec("جان (HP)", "۶۰"),
+            ),
         ),
         CraftingRecipeDef(
             recipeId = "craft_stone_pickaxe",
@@ -291,22 +375,18 @@ object GameItemCatalog {
             ingredients = mapOf("branch" to 2L, "flint" to 3L, "rope" to 1L),
             station = CraftingStation.HAND,
             xpReward = 24L,
-        ),
-        CraftingRecipeDef(
-            recipeId = "craft_stone_shovel",
-            outputItemId = "stone_shovel",
-            outputQty = 1L,
-            ingredients = mapOf("branch" to 2L, "flint" to 1L, "rope" to 1L),
-            station = CraftingStation.HAND,
-            xpReward = 18L,
-        ),
-        CraftingRecipeDef(
-            recipeId = "craft_stone_sickle",
-            outputItemId = "stone_sickle",
-            outputQty = 1L,
-            ingredients = mapOf("branch" to 1L, "flint" to 1L, "rope" to 1L),
-            station = CraftingStation.HAND,
-            xpReward = 18L,
+            titleFa = "کلنگ سنگی",
+            rarity = BlueprintRarity.COMMON,
+            requiredLevel = 1,
+            blueprintLevel = 2,
+            critChancePercent = 8,
+            workbenchTitleFa = "ساخت دستی در طبیعت",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۲۲"),
+                BlueprintStatSpec("سرعت ضربه", "۱.۱ / ثانیه"),
+                BlueprintStatSpec("محدوده ضربه", "۱.۷ متر"),
+                BlueprintStatSpec("جان (HP)", "۶۰"),
+            ),
         ),
         CraftingRecipeDef(
             recipeId = "craft_wooden_club",
@@ -315,22 +395,118 @@ object GameItemCatalog {
             ingredients = mapOf("branch" to 2L, "rope" to 1L),
             station = CraftingStation.HAND,
             xpReward = 16L,
+            titleFa = "چماق چوبی",
+            rarity = BlueprintRarity.COMMON,
+            requiredLevel = 1,
+            blueprintLevel = 2,
+            critChancePercent = 10,
+            workbenchTitleFa = "ساخت دستی در طبیعت",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۲۸"),
+                BlueprintStatSpec("سرعت حمله", "۱.۳ / ثانیه"),
+                BlueprintStatSpec("محدوده حمله", "۱.۹ متر"),
+                BlueprintStatSpec("جان (HP)", "۶۰"),
+            ),
         ),
         CraftingRecipeDef(
-            recipeId = "craft_plank",
-            outputItemId = "plank",
-            outputQty = 3L,
-            ingredients = mapOf("wood" to 1L),
-            station = CraftingStation.WORKSHOP,
-            xpReward = 12L,
+            recipeId = "craft_stone_sickle",
+            outputItemId = "stone_sickle",
+            outputQty = 1L,
+            ingredients = mapOf("branch" to 1L, "flint" to 1L, "rope" to 1L),
+            station = CraftingStation.HAND,
+            xpReward = 18L,
+            titleFa = "داس سنگی",
+            rarity = BlueprintRarity.COMMON,
+            requiredLevel = 1,
+            blueprintLevel = 1,
+            critChancePercent = 10,
+            workbenchTitleFa = "ساخت دستی در طبیعت",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۲۰"),
+                BlueprintStatSpec("سرعت ضربه", "۱.۶ / ثانیه"),
+                BlueprintStatSpec("محدوده ضربه", "۱.۶ متر"),
+                BlueprintStatSpec("جان (HP)", "۶۰"),
+            ),
         ),
         CraftingRecipeDef(
-            recipeId = "craft_rope_sinew",
+            recipeId = "craft_stone_shovel",
+            outputItemId = "stone_shovel",
+            outputQty = 1L,
+            ingredients = mapOf("branch" to 2L, "flint" to 1L, "rope" to 1L),
+            station = CraftingStation.HAND,
+            xpReward = 18L,
+            titleFa = "بیل سنگی",
+            rarity = BlueprintRarity.COMMON,
+            requiredLevel = 1,
+            blueprintLevel = 1,
+            critChancePercent = 5,
+            workbenchTitleFa = "ساخت دستی در طبیعت",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۱۸"),
+                BlueprintStatSpec("سرعت ضربه", "۱.۱ / ثانیه"),
+                BlueprintStatSpec("محدوده ضربه", "۱.۸ متر"),
+                BlueprintStatSpec("جان (HP)", "۶۰"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_rope_trap",
+            outputItemId = "rope_trap",
+            outputQty = 1L,
+            ingredients = mapOf("branch" to 4L, "rope" to 3L),
+            station = CraftingStation.HAND,
+            xpReward = 20L,
+            titleFa = "تله ریسمانی",
+            rarity = BlueprintRarity.RARE,
+            requiredLevel = 2,
+            blueprintLevel = 2,
+            critChancePercent = 0,
+            workbenchTitleFa = "ساخت دستی در طبیعت",
+            stats = listOf(
+                BlueprintStatSpec("قدرت مهار", "۳۵"),
+                BlueprintStatSpec("سرعت نصب", "۱.۵ ثانیه"),
+                BlueprintStatSpec("محدوده تله", "۲.۴ متر"),
+                BlueprintStatSpec("تعداد خروجی", "۱ عدد"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_rope_fiber",
             outputItemId = "rope",
-            outputQty = 2L,
-            ingredients = mapOf("sinew" to 1L),
-            station = CraftingStation.WORKSHOP,
-            xpReward = 12L,
+            outputQty = 1L,
+            ingredients = mapOf("fiber" to 3L),
+            station = CraftingStation.HAND,
+            xpReward = 8L,
+            titleFa = "ریسمان گیاهی",
+            rarity = BlueprintRarity.COMMON,
+            requiredLevel = 1,
+            blueprintLevel = 1,
+            critChancePercent = 0,
+            workbenchTitleFa = "ساخت دستی در طبیعت",
+            stats = listOf(
+                BlueprintStatSpec("مقاومت کشش", "۲۰"),
+                BlueprintStatSpec("سرعت بافت", "فوری"),
+                BlueprintStatSpec("پاداش تجربه", "+۸ XP"),
+                BlueprintStatSpec("تعداد خروجی", "۱ عدد"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_rope_branch",
+            outputItemId = "rope",
+            outputQty = 1L,
+            ingredients = mapOf("branch" to 2L),
+            station = CraftingStation.HAND,
+            xpReward = 8L,
+            titleFa = "ریسمان چوبی",
+            rarity = BlueprintRarity.COMMON,
+            requiredLevel = 1,
+            blueprintLevel = 1,
+            critChancePercent = 0,
+            workbenchTitleFa = "ساخت دستی در طبیعت",
+            stats = listOf(
+                BlueprintStatSpec("مقاومت کشش", "۱۸"),
+                BlueprintStatSpec("سرعت بافت", "فوری"),
+                BlueprintStatSpec("پاداش تجربه", "+۸ XP"),
+                BlueprintStatSpec("تعداد خروجی", "۱ عدد"),
+            ),
         ),
         CraftingRecipeDef(
             recipeId = "craft_stone_spear",
@@ -339,6 +515,138 @@ object GameItemCatalog {
             ingredients = mapOf("branch" to 2L, "flint" to 2L, "rope" to 1L),
             station = CraftingStation.WORKSHOP,
             xpReward = 28L,
+            titleFa = "نیزه سنگی",
+            rarity = BlueprintRarity.RARE,
+            requiredLevel = 3,
+            blueprintLevel = 3,
+            critChancePercent = 14,
+            workbenchTitleFa = "ساخت در کارگاه سلاح",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۳۸"),
+                BlueprintStatSpec("سرعت حمله", "۱.۴ / ثانیه"),
+                BlueprintStatSpec("محدوده حمله", "۳.۲ متر"),
+                BlueprintStatSpec("جان (HP)", "۶۰"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_plank",
+            outputItemId = "plank",
+            outputQty = 3L,
+            ingredients = mapOf("wood" to 1L),
+            station = CraftingStation.WORKSHOP,
+            xpReward = 12L,
+            titleFa = "تخته چوب",
+            rarity = BlueprintRarity.COMMON,
+            requiredLevel = 2,
+            blueprintLevel = 2,
+            critChancePercent = 0,
+            workbenchTitleFa = "ساخت در کارگاه نجاری",
+            stats = listOf(
+                BlueprintStatSpec("کیفیت الوار", "استاندارد"),
+                BlueprintStatSpec("سرعت برش", "فوری"),
+                BlueprintStatSpec("پاداش تجربه", "+۱۲ XP"),
+                BlueprintStatSpec("تعداد خروجی", "۳ عدد"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_rope_sinew",
+            outputItemId = "rope",
+            outputQty = 2L,
+            ingredients = mapOf("sinew" to 1L),
+            station = CraftingStation.WORKSHOP,
+            xpReward = 12L,
+            titleFa = "ریسمان رگ‌وپی",
+            rarity = BlueprintRarity.RARE,
+            requiredLevel = 3,
+            blueprintLevel = 3,
+            critChancePercent = 0,
+            workbenchTitleFa = "ساخت در کارگاه باستانی",
+            stats = listOf(
+                BlueprintStatSpec("مقاومت کشش", "۴۵"),
+                BlueprintStatSpec("سرعت بافت", "فوری"),
+                BlueprintStatSpec("پاداش تجربه", "+۱۲ XP"),
+                BlueprintStatSpec("تعداد خروجی", "۲ عدد"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_forest_bow",
+            outputItemId = "forest_bow",
+            outputQty = 1L,
+            ingredients = mapOf("branch" to 3L, "sinew" to 2L, "feather" to 4L),
+            station = CraftingStation.WORKSHOP,
+            xpReward = 38L,
+            titleFa = "کمان جنگلی",
+            rarity = BlueprintRarity.EPIC,
+            requiredLevel = 6,
+            blueprintLevel = 4,
+            critChancePercent = 18,
+            workbenchTitleFa = "ساخت در کارگاه سلاح",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۴۶"),
+                BlueprintStatSpec("سرعت حمله", "۱.۵ / ثانیه"),
+                BlueprintStatSpec("محدوده حمله", "۱۰ متر"),
+                BlueprintStatSpec("جان (HP)", "۹۵"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_bone_axe",
+            outputItemId = "bone_axe",
+            outputQty = 1L,
+            ingredients = mapOf("bone" to 3L, "wood" to 2L, "sinew" to 1L),
+            station = CraftingStation.WORKSHOP,
+            xpReward = 36L,
+            titleFa = "تبر استخوانی",
+            rarity = BlueprintRarity.EPIC,
+            requiredLevel = 7,
+            blueprintLevel = 4,
+            critChancePercent = 15,
+            workbenchTitleFa = "ساخت در کارگاه ابزار",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۴۲"),
+                BlueprintStatSpec("سرعت ضربه", "۱.۳ / ثانیه"),
+                BlueprintStatSpec("محدوده ضربه", "۲.۰ متر"),
+                BlueprintStatSpec("جان (HP)", "۱۱۰"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_heavy_spear",
+            outputItemId = "heavy_spear",
+            outputQty = 1L,
+            ingredients = mapOf("bone" to 4L, "plank" to 2L, "flint" to 3L, "sinew" to 2L),
+            station = CraftingStation.WORKSHOP,
+            xpReward = 54L,
+            titleFa = "نیزه شکارچی",
+            rarity = BlueprintRarity.LEGENDARY,
+            requiredLevel = 9,
+            blueprintLevel = 5,
+            critChancePercent = 22,
+            workbenchTitleFa = "ساخت در کارگاه سلاح",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۶۴"),
+                BlueprintStatSpec("سرعت حمله", "۱.۵ / ثانیه"),
+                BlueprintStatSpec("محدوده حمله", "۴.۰ متر"),
+                BlueprintStatSpec("جان (HP)", "۱۴۰"),
+            ),
+        ),
+        CraftingRecipeDef(
+            recipeId = "craft_guardian_club",
+            outputItemId = "guardian_club",
+            outputQty = 1L,
+            ingredients = mapOf("bone" to 5L, "stone" to 4L, "hide" to 3L, "sinew" to 2L),
+            station = CraftingStation.WORKSHOP,
+            xpReward = 72L,
+            titleFa = "گرز نگهبان",
+            rarity = BlueprintRarity.MYTHIC,
+            requiredLevel = 12,
+            blueprintLevel = 5,
+            critChancePercent = 25,
+            workbenchTitleFa = "ساخت در کارگاه سلاح",
+            stats = listOf(
+                BlueprintStatSpec("میزان آسیب", "۸۲"),
+                BlueprintStatSpec("سرعت حمله", "۱.۱ / ثانیه"),
+                BlueprintStatSpec("محدوده حمله", "۲.۶ متر"),
+                BlueprintStatSpec("جان (HP)", "۱۸۰"),
+            ),
         ),
     )
 }

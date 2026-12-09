@@ -27,4 +27,10 @@
     <string name="cb_action_expand">افزایش فضا</string>
     <string name="cb_label_energy">انرژی</string>
     <string name="cb_label_oil">روغن</string>
+    <string name="bp_title_craft">ساخت و ساز</string>
+    <string name="bp_label_crit_chance">شانس ضربه سنگین / بحرانی:</string>
+    <string name="bp_label_blueprint_level">سطح نقشه:</string>
+    <string name="bp_label_materials">مواد لازم</string>
+    <string name="bp_action_craft">ساخت وسیله</string>
+    <string name="bp_cd_locked">قفل</string>
 </resources>

@@ -569,7 +569,7 @@ class GameViewModel(
         viewModelScope.launch {
             val res = repository.craftItem(recipe)
             if (res.isSuccess) {
-                val outTitle = GameItemCatalog.titleOf(recipe.outputItemId)
+                val outTitle = recipe.displayTitleFa()
                 postHudFeedback("ساخته شد: $outTitle ×${recipe.outputQty}")
             } else {
                 postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "مواد کافی نیست")

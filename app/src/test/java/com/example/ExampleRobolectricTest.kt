@@ -1,20 +1,36 @@
 package com.example
 
 import android.content.Context
+import android.os.Looper
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.GameRepository
+import com.example.data.PlayerProfileDoc
+import com.example.ui.CharacterBackpackHubScreen
+import com.example.ui.CharacterHubTab
+import com.example.ui.theme.PixelGameTheme
+import com.example.viewmodel.GameViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
 
   @Test
   fun `read string from context`() {
@@ -40,5 +56,59 @@ class ExampleRobolectricTest {
     assertEquals(false, repo.loadHapticsEnabled())
     assertEquals(false, repo.loadAmbientParticles())
     assertEquals(0.75f, repo.loadHudOpacity(), 0.001f)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `craft blueprints panel crafts unlocked items, shows persistent lock bar, and routes to shop`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = GameRepository(context, cloudSyncEnabled = false)
+    repo.ensureInitialProfile("پیکسل").getOrThrow()
+    repo.awardGatherAndXp(
+      itemDeltas = mapOf("branch" to 4L, "flint" to 4L, "rope" to 2L),
+      xpGain = 0L,
+    ).getOrThrow()
+
+    val profile = PlayerProfileDoc(
+      id = GameRepository.LOCAL_USER_ID,
+      userId = GameRepository.LOCAL_USER_ID,
+      displayName = "پیکسل",
+      level = 5L,
+      coins = 240L,
+      workshopRepaired = false,
+    )
+    val vm = GameViewModel(GameRepository.LOCAL_USER_ID, "پیکسل", repo)
+
+    composeRule.setContent {
+      PixelGameTheme {
+        CharacterBackpackHubScreen(
+          profile = profile,
+          initialTab = CharacterHubTab.CRAFT,
+          viewModel = vm,
+          onClose = {},
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("craft_blueprints_panel").assertIsDisplayed()
+    composeRule.onNodeWithTag("craft_panel_title").assertIsDisplayed()
+    composeRule.onNodeWithTag("blueprint_detail_title").assertIsDisplayed()
+    composeRule.onNodeWithTag("blueprint_craft_button").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("blueprint_craft_button").performClick()
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+    val invAfterCraft = repo.observeInventory(GameRepository.LOCAL_USER_ID).first()
+    assertTrue(invAfterCraft.any { it.itemId == "stone_axe" && it.quantity >= 1L })
+
+    composeRule.onNodeWithTag("blueprint_slot_craft_stone_spear").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("blueprint_locked_bar").assertIsDisplayed()
+    composeRule.onNodeWithText("تعمیر کارگاه باستانی مورد نیاز است").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("craft_coin_add_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("hub_tab_placeholder_shop").assertIsDisplayed()
   }
 }

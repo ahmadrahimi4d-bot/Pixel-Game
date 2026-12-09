@@ -91,8 +91,8 @@ fun HudCleanText(
 
 @DrawableRes
 fun resolveCharacterBackpackItemIcon(itemId: String): Int? = when (itemId) {
-    "wooden_club", "stone_spear" -> R.drawable.ic_hud_sword
-    "stone_axe" -> R.drawable.ic_hud_axe
+    "wooden_club", "stone_spear", "forest_bow", "heavy_spear", "guardian_club" -> R.drawable.ic_hud_sword
+    "stone_axe", "bone_axe" -> R.drawable.ic_hud_axe
     "stone_pickaxe" -> R.drawable.ic_hud_pickaxe
     "stone_shovel" -> R.drawable.ic_hud_shovel
     "stone_sickle" -> R.drawable.ic_hud_craft
@@ -105,6 +105,7 @@ fun CharacterBackpackItemGlyph(
     iconDescription: String?,
     alpha: Float,
     modifier: Modifier = Modifier,
+    tintOverride: Color? = null,
 ) {
     val drawableRes = resolveCharacterBackpackItemIcon(itemId)
     if (drawableRes != null) {
@@ -112,14 +113,16 @@ fun CharacterBackpackItemGlyph(
             painter = painterResource(id = drawableRes),
             contentDescription = iconDescription,
             alpha = alpha,
+            colorFilter = tintOverride?.let { androidx.compose.ui.graphics.ColorFilter.tint(it) },
             contentScale = ContentScale.Fit,
             modifier = modifier,
         )
         return
     }
 
-    val tint = HudIvory.copy(alpha = alpha)
-    val shadowTint = HudIvory.copy(alpha = alpha * 0.52f)
+    val baseColor = tintOverride ?: HudIvory
+    val tint = baseColor.copy(alpha = alpha)
+    val shadowTint = baseColor.copy(alpha = alpha * 0.52f)
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -243,6 +246,56 @@ fun CharacterBackpackItemGlyph(
                     close()
                 }
                 drawPath(rock, color = tint)
+            }
+
+            "bone" -> {
+                drawLine(
+                    color = tint,
+                    start = Offset(w * 0.24f, h * 0.76f),
+                    end = Offset(w * 0.76f, h * 0.24f),
+                    strokeWidth = w * 0.15f,
+                    cap = StrokeCap.Round,
+                )
+                listOf(
+                    Offset(w * 0.20f, h * 0.70f),
+                    Offset(w * 0.30f, h * 0.82f),
+                    Offset(w * 0.70f, h * 0.18f),
+                    Offset(w * 0.82f, h * 0.30f),
+                ).forEach { c ->
+                    drawCircle(color = tint, radius = w * 0.10f, center = c)
+                }
+            }
+
+            "feather" -> {
+                val plume = Path().apply {
+                    moveTo(w * 0.22f, h * 0.82f)
+                    quadraticTo(w * 0.32f, h * 0.24f, w * 0.82f, h * 0.16f)
+                    quadraticTo(w * 0.70f, h * 0.64f, w * 0.22f, h * 0.82f)
+                    close()
+                }
+                drawPath(plume, color = tint)
+                drawLine(
+                    color = Color(0x45080A0D),
+                    start = Offset(w * 0.18f, h * 0.86f),
+                    end = Offset(w * 0.74f, h * 0.24f),
+                    strokeWidth = strokeThin,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            "hide" -> {
+                val pelt = Path().apply {
+                    moveTo(w * 0.24f, h * 0.18f)
+                    lineTo(w * 0.50f, h * 0.26f)
+                    lineTo(w * 0.76f, h * 0.18f)
+                    lineTo(w * 0.84f, h * 0.48f)
+                    lineTo(w * 0.72f, h * 0.82f)
+                    lineTo(w * 0.50f, h * 0.74f)
+                    lineTo(w * 0.28f, h * 0.82f)
+                    lineTo(w * 0.16f, h * 0.48f)
+                    close()
+                }
+                drawPath(pelt, color = tint)
             }
 
             else -> {
