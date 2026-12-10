@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -508,14 +509,15 @@ private fun WorkbenchBuildActionButton(
     val interactionSource = remember(workbenchId) { MutableInteractionSource() }
     val actionLabel = stringResource(R.string.wb_action_build)
 
-    // 48.dp minimum touch target wrapper while maintaining sleek visual 26.dp height aligned bottom-left
+    // 48.dp minimum touch target wrapper with no unclipped visual indication;
+    // ripple is shared via interactionSource onto the clipped chamfered visual button below.
     Box(
         modifier = modifier
             .width(142.dp * scale)
             .height(48.dp)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = HudIvory.copy(alpha = 0.35f)),
+                indication = null,
                 role = Role.Button,
                 onClickLabel = "$actionLabel $workbenchTitle",
             ) {
@@ -529,7 +531,11 @@ private fun WorkbenchBuildActionButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp * scale)
-                .clip(ChamferedShape(4.dp * scale)),
+                .clip(ChamferedShape(4.dp * scale))
+                .indication(
+                    interactionSource = interactionSource,
+                    indication = ripple(color = HudIvory.copy(alpha = 0.35f)),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Image(
