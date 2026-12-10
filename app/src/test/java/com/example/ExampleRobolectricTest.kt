@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.GameRepository
 import com.example.data.PlayerProfileDoc
@@ -117,5 +118,67 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("craft_coin_add_button").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("hub_tab_placeholder_shop").assertIsDisplayed()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `workshop panel hides coin bar, aligns 55 percent square slots at top, allows silent build click, and shows level lock`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = GameRepository(context, cloudSyncEnabled = false)
+    repo.ensureInitialProfile("پیکسل").getOrThrow()
+
+    val profile = PlayerProfileDoc(
+      id = GameRepository.LOCAL_USER_ID,
+      userId = GameRepository.LOCAL_USER_ID,
+      displayName = "پیکسل",
+      level = 5L,
+      coins = 240L,
+      workshopRepaired = false,
+    )
+    val vm = GameViewModel(GameRepository.LOCAL_USER_ID, "پیکسل", repo)
+
+    composeRule.setContent {
+      PixelGameTheme {
+        CharacterBackpackHubScreen(
+          profile = profile,
+          initialTab = CharacterHubTab.WORKSHOP,
+          viewModel = vm,
+          onClose = {},
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("workbenches_list_panel").assertIsDisplayed()
+    composeRule.onNodeWithTag("workshop_panel_title").assertIsDisplayed()
+    composeRule.onNodeWithText("فهرست کارگاه‌ها").assertIsDisplayed()
+    composeRule.onNodeWithTag("backpack_coin_capsule").assertDoesNotExist()
+    composeRule.onNodeWithTag("craft_coin_capsule").assertDoesNotExist()
+
+    // Built station shows level badge & 5 slots (Slot 1 vertical, Slots 2..5 ~55% squares aligned to Top)
+    composeRule.onNodeWithTag("workbench_level_badge_workshop_main").assertIsDisplayed()
+    val slot0Bounds = composeRule.onNodeWithTag("workbench_slot_0_workshop_main").fetchSemanticsNode().boundsInRoot
+    val slot1Bounds = composeRule.onNodeWithTag("workbench_slot_1_workshop_main").fetchSemanticsNode().boundsInRoot
+    val ratio = slot1Bounds.height / slot0Bounds.height
+    assertTrue("Expected square slot ratio ~0.55 but was $ratio", ratio in 0.50f..0.60f)
+    assertTrue("Expected top alignment: slot1.top=${slot1Bounds.top} vs slot0.top=${slot0Bounds.top}", kotlin.math.abs(slot1Bounds.top - slot0Bounds.top) <= 3f)
+
+    // Unbuilt unlocked station has Build button ("ساخت") which triggers silently with no feedback pill
+    composeRule.onNodeWithTag("workbench_not_built_charcoal_kiln").assertIsDisplayed()
+    composeRule.onNodeWithTag("workbench_build_button_charcoal_kiln").assertIsDisplayed()
+    composeRule.onNodeWithTag("workbench_build_button_charcoal_kiln").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("hub_feedback_pill").assertDoesNotExist()
+
+    // Scroll to locked stations and verify Persian level requirement bars
+    composeRule.onNodeWithTag("workbenches_grid").performScrollToIndex(6)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workbench_locked_bar_smelter_kiln").assertIsDisplayed()
+    composeRule.onNodeWithText("سطح ۶ نیاز است").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("workbenches_grid").performScrollToIndex(11)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workbench_locked_bar_electronics_desk").assertIsDisplayed()
+    composeRule.onNodeWithText("سطح ۱۴ نیاز است").assertIsDisplayed()
   }
 }

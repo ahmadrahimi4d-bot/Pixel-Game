@@ -33,4 +33,9 @@
     <string name="bp_label_materials">مواد لازم</string>
     <string name="bp_action_craft">ساخت وسیله</string>
     <string name="bp_cd_locked">قفل</string>
+    <string name="wb_title_workbenches_list">فهرست کارگاه‌ها</string>
+    <string name="wb_status_not_built">ساخته نشده</string>
+    <string name="wb_level_prefix">سطح</string>
+    <string name="wb_action_build">ساخت</string>
+    <string name="wb_level_required_fmt">سطح %1$s نیاز است</string>
 </resources>

@@ -302,7 +302,15 @@ fun CharacterBackpackHubScreen(
                                 )
                             }
 
-                            CharacterHubTab.WORKSHOP,
+                            CharacterHubTab.WORKSHOP -> {
+                                WorkbenchesListPanel(
+                                    profile = profile,
+                                    scale = scale,
+                                    onBuildWorkbenchClick = { /* 3D scene placement will be wired after scene setup */ },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
                             CharacterHubTab.MISSIONS,
                             CharacterHubTab.SHOP -> {
                                 HubTabStagePlaceholder(
