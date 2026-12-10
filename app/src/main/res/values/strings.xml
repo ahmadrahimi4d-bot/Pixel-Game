@@ -38,4 +38,18 @@
     <string name="wb_level_prefix">سطح</string>
     <string name="wb_action_build">ساخت</string>
     <string name="wb_level_required_fmt">سطح %1$s نیاز است</string>
+    <string name="ms_tab_story_fmt">داستانی (%1$s)</string>
+    <string name="ms_tab_daily">روزانه</string>
+    <string name="ms_section_side_quests">مأموریت‌های جانبی</string>
+    <string name="ms_section_daily_hoho">وظایف امروز هوهو</string>
+    <string name="ms_daily_reset_fmt">بازنشانی: %1$s</string>
+    <string name="ms_rewards_title">جوایز</string>
+    <string name="ms_action_track">ردیابی مأموریت</string>
+    <string name="ms_action_stop_tracking">توقف ردیابی</string>
+    <string name="ms_action_claim">دریافت جایزه</string>
+    <string name="ms_action_claimed">دریافت‌شده</string>
+    <string name="ms_cd_tracking_active">در حال ردیابی</string>
+    <string name="ms_cd_completed">تکمیل‌شده</string>
+    <string name="ms_cd_location">موقعیت مأموریت</string>
+    <string name="ms_cd_rewards">جوایز مأموریت</string>
 </resources>

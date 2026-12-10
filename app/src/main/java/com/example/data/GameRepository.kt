@@ -6,6 +6,9 @@ import com.example.R
 import com.example.game.CraftingRecipeDef
 import com.example.game.GameItemCatalog
 import com.example.game.HohoQuestDef
+import com.example.game.MissionCatalog
+import com.example.game.MissionDef
+import com.example.game.MissionRewardKind
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -80,6 +83,7 @@ class GameRepository(
         private const val KEY_PORTALS = "repaired_portals"
         private const val KEY_UNLOCKED_LOGS = "unlocked_logs"
         private const val KEY_CLAIMED_QUESTS = "claimed_quests"
+        private const val KEY_TRACKED_MISSION_ID = "tracked_mission_id"
         private const val KEY_TRAPS_PLACED = "traps_placed_count"
         private const val KEY_SMALL_PREY_HUNTED = "small_prey_hunted"
         private const val KEY_PREDATORS_DEFEATED = "predators_defeated"
@@ -271,6 +275,8 @@ class GameRepository(
             repairedPortals = portalsRaw.split(",").filter { it.isNotBlank() }.ifEmpty { listOf("FOREST") },
             unlockedLogs = logsRaw.split(",").filter { it.isNotBlank() },
             claimedQuests = questsRaw.split(",").filter { it.isNotBlank() },
+            trackedMissionId = prefs.getString(KEY_TRACKED_MISSION_ID, MissionCatalog.DEFAULT_TRACKED_MISSION_ID)
+                ?: MissionCatalog.DEFAULT_TRACKED_MISSION_ID,
             trapsPlacedCount = prefs.getLong(KEY_TRAPS_PLACED, 0L),
             smallPreyHunted = prefs.getLong(KEY_SMALL_PREY_HUNTED, 0L),
             predatorsDefeated = prefs.getLong(KEY_PREDATORS_DEFEATED, 0L),
@@ -310,6 +316,7 @@ class GameRepository(
             .putString(KEY_PORTALS, normalizedProfile.repairedPortals.joinToString(","))
             .putString(KEY_UNLOCKED_LOGS, normalizedProfile.unlockedLogs.joinToString(","))
             .putString(KEY_CLAIMED_QUESTS, normalizedProfile.claimedQuests.joinToString(","))
+            .putString(KEY_TRACKED_MISSION_ID, normalizedProfile.trackedMissionId)
             .putLong(KEY_TRAPS_PLACED, normalizedProfile.trapsPlacedCount)
             .putLong(KEY_SMALL_PREY_HUNTED, normalizedProfile.smallPreyHunted)
             .putLong(KEY_PREDATORS_DEFEATED, normalizedProfile.predatorsDefeated)
@@ -561,6 +568,7 @@ class GameRepository(
                     "riverBridgeBuilt" -> next.copy(riverBridgeBuilt = value as? Boolean ?: next.riverBridgeBuilt)
                     "repairedPortals" -> next.copy(repairedPortals = (value as? List<String>) ?: next.repairedPortals)
                     "unlockedLogs" -> next.copy(unlockedLogs = (value as? List<String>) ?: next.unlockedLogs)
+                    "trackedMissionId" -> next.copy(trackedMissionId = (value as? String) ?: next.trackedMissionId)
                     "arenaLastClearedMs" -> next.copy(arenaLastClearedMs = (value as? Number)?.toLong() ?: next.arenaLastClearedMs)
                     else -> next
                 }
@@ -1379,6 +1387,28 @@ class GameRepository(
             )
         )
         return awardGatherAndXp(itemDeltas = emptyMap(), xpGain = quest.xpReward)
+    }
+
+    suspend fun claimMissionReward(mission: MissionDef): Result<GatherAwardResult> {
+        val prev = localProfileFlow.value
+        if (prev.claimedQuests.contains(mission.id)) {
+            return Result.failure(IllegalStateException("پاداش این مأموریت قبلاً دریافت شده است"))
+        }
+        val coinGain = mission.rewards.filter { it.kind == MissionRewardKind.COINS }.sumOf { it.amount }
+        val xpGain = mission.rewards.filter { it.kind == MissionRewardKind.XP }.sumOf { it.amount }
+        val itemDeltas = buildMap<String, Long> {
+            mission.rewards.filter { it.kind == MissionRewardKind.ITEM && !it.itemId.isNullOrBlank() }
+                .forEach { r -> put(r.itemId!!, (get(r.itemId) ?: 0L) + r.amount) }
+        }
+        val nextTracked = if (prev.trackedMissionId == mission.id) "" else prev.trackedMissionId
+        writeLocalProfile(
+            prev.copy(
+                claimedQuests = (prev.claimedQuests + mission.id).distinct(),
+                coins = prev.coins + coinGain,
+                trackedMissionId = nextTracked,
+            )
+        )
+        return awardGatherAndXp(itemDeltas = itemDeltas, xpGain = xpGain)
     }
 
     suspend fun placeStructure(

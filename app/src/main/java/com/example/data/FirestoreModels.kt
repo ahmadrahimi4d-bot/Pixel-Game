@@ -34,6 +34,7 @@ data class PlayerProfileDoc(
     val repairedPortals: List<String> = listOf("FOREST"),
     val unlockedLogs: List<String> = emptyList(),
     val claimedQuests: List<String> = emptyList(),
+    val trackedMissionId: String = "story_pulse_track",
     val trapsPlacedCount: Long = 0L,
     val smallPreyHunted: Long = 0L,
     val predatorsDefeated: Long = 0L,

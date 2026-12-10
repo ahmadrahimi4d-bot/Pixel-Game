@@ -9,6 +9,8 @@ import com.example.data.PlayerProfileDoc
 import com.example.game.CraftingRecipeDef
 import com.example.game.GameItemCatalog
 import com.example.game.HohoQuestCatalog
+import com.example.game.MissionDef
+import com.example.game.MissionRewardKind
 import com.example.game.StoryCatalog
 import com.example.scene3d.ForestLandmarkId
 import com.example.scene3d.ToolCombatSnapshot
@@ -347,6 +349,32 @@ class GameViewModel(
             val res = repository.claimHohoQuest(quest)
             if (res.isSuccess) {
                 postHudFeedback("+${quest.coinReward} سکه و +${quest.xpReward} XP دریافت شد!")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "خطا در دریافت پاداش")
+            }
+        }
+    }
+
+    fun setTrackedMission(missionId: String) {
+        viewModelScope.launch {
+            repository.updateProfile(mapOf("trackedMissionId" to missionId))
+        }
+    }
+
+    fun claimMissionReward(mission: MissionDef) {
+        viewModelScope.launch {
+            val res = repository.claimMissionReward(mission)
+            if (res.isSuccess) {
+                val parts = buildList {
+                    val coins = mission.rewards.filter { it.kind == MissionRewardKind.COINS }.sumOf { it.amount }
+                    val xp = mission.rewards.filter { it.kind == MissionRewardKind.XP }.sumOf { it.amount }
+                    val items = mission.rewards.filter { it.kind == MissionRewardKind.ITEM }
+                    if (coins > 0L) add("+$coins سکه")
+                    if (xp > 0L) add("+$xp XP")
+                    items.forEach { add("${it.amount} ${it.labelFa}") }
+                }
+                val summary = if (parts.isEmpty()) "پاداش دریافت شد!" else "${parts.joinToString(" و ")} دریافت شد!"
+                postHudFeedback(summary)
             } else {
                 postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "خطا در دریافت پاداش")
             }

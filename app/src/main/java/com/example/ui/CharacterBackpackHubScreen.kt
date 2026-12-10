@@ -311,7 +311,21 @@ fun CharacterBackpackHubScreen(
                                 )
                             }
 
-                            CharacterHubTab.MISSIONS,
+                            CharacterHubTab.MISSIONS -> {
+                                MissionsPanel(
+                                    profile = profile,
+                                    inventory = inventory,
+                                    scale = scale,
+                                    onToggleTrack = { missionId, track ->
+                                        viewModel.setTrackedMission(if (track) missionId else "")
+                                    },
+                                    onClaimReward = { mission ->
+                                        viewModel.claimMissionReward(mission)
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
                             CharacterHubTab.SHOP -> {
                                 HubTabStagePlaceholder(
                                     tab = activeTab,
