@@ -11,6 +11,7 @@ import com.example.game.GameItemCatalog
 import com.example.game.HohoQuestCatalog
 import com.example.game.MissionDef
 import com.example.game.MissionRewardKind
+import com.example.game.ShopOfferDef
 import com.example.game.StoryCatalog
 import com.example.scene3d.ForestLandmarkId
 import com.example.scene3d.ToolCombatSnapshot
@@ -377,6 +378,17 @@ class GameViewModel(
                 postHudFeedback(summary)
             } else {
                 postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "خطا در دریافت پاداش")
+            }
+        }
+    }
+
+    fun purchaseShopOffer(offer: ShopOfferDef) {
+        viewModelScope.launch {
+            val res = repository.purchaseShopOffer(offer)
+            if (res.isSuccess) {
+                postHudFeedback(res.getOrNull() ?: "خرید انجام شد")
+            } else {
+                postHudFeedback(res.exceptionOrNull()?.localizedMessage ?: "امکان خرید وجود ندارد")
             }
         }
     }

@@ -40,9 +40,15 @@ data class PlayerProfileDoc(
     val predatorsDefeated: Long = 0L,
     val carcassesSkinned: Long = 0L,
     val arenaLastClearedMs: Long = 0L,
+    val vipExpiryMs: Long = 0L,
+    val shopDailyResetDate: String = "",
+    val shopDailyCounts: Map<String, Long> = emptyMap(),
+    val shopOneTimePurchases: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
-)
+) {
+    fun isVipActive(nowMs: Long = System.currentTimeMillis()): Boolean = vipExpiryMs > nowMs
+}
 
 @Keep
 @IgnoreExtraProperties

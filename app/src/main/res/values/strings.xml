@@ -52,4 +52,22 @@
     <string name="ms_cd_completed">تکمیل‌شده</string>
     <string name="ms_cd_location">موقعیت مأموریت</string>
     <string name="ms_cd_rewards">جوایز مأموریت</string>
+    <string name="sh_title">فروشگاه</string>
+    <string name="sh_tab_featured_vip">ویژه و VIP</string>
+    <string name="sh_tab_hoho_market">بازارچه هوهو</string>
+    <string name="sh_tab_coins">سکه و بسته‌ها</string>
+    <string name="sh_vip_active_fmt">VIP · %1$s روز فعال</string>
+    <string name="sh_vip_inactive">VIP · غیرفعال</string>
+    <string name="sh_vip_card_badge">ویژه · ۳۰ روزه</string>
+    <string name="sh_vip_card_title">نشان محافظ VIP</string>
+    <string name="sh_action_activate">فعالسازی</string>
+    <string name="sh_action_buy">خرید</string>
+    <string name="sh_action_receive_coins">دریافت بسته</string>
+    <string name="sh_action_purchased">خریداری‌شده</string>
+    <string name="sh_action_cap_reached">تکمیل سقف روزانه</string>
+    <string name="sh_action_insufficient_coins">سکه ناکافی</string>
+    <string name="sh_action_max_capacity">حداکثر ظرفیت فعال</string>
+    <string name="sh_daily_restock_fmt">تجدید انبار: %1$s</string>
+    <string name="sh_daily_cap_fmt">سقف %1$s / %2$s</string>
+    <string name="sh_one_time_cap_fmt">محدود %1$s / ۱</string>
 </resources>

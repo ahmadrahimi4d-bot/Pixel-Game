@@ -15,8 +15,10 @@ import com.example.data.GameRepository
 import com.example.data.PlayerProfileDoc
 import com.example.ui.CharacterBackpackHubScreen
 import com.example.ui.CharacterHubTab
+import com.example.ui.GameHudScreen
 import com.example.ui.theme.PixelGameTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.viewmodel.GameUiSettings
 import com.example.viewmodel.GameViewModel
 import com.example.viewmodel.UiState
 import kotlinx.coroutines.flow.first
@@ -121,7 +123,8 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("craft_coin_add_button").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("hub_tab_placeholder_shop").assertIsDisplayed()
+    composeRule.onNodeWithTag("shop_panel").assertIsDisplayed()
+    composeRule.onNodeWithTag("shop_card_coins_explorer_pouch").assertIsDisplayed()
   }
 
   @Test
@@ -254,5 +257,83 @@ class ExampleRobolectricTest {
     val profileAfterClaim = repo.observeProfile(GameRepository.LOCAL_USER_ID).first()
     assertTrue((profileAfterClaim?.coins ?: 0L) >= coinsBefore + 80L)
     assertTrue(profileAfterClaim?.claimedQuests?.contains("quest_boar_coyote") == true)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `shop panel routes from vip badge, switches tabs, activates vip, buys one-time bundle, and enforces hoho daily cap`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = GameRepository(context, cloudSyncEnabled = false)
+    repo.ensureInitialProfile("پیکسل").getOrThrow()
+    val vm = GameViewModel(GameRepository.LOCAL_USER_ID, "پیکسل", repo)
+
+    composeRule.setContent {
+      PixelGameTheme {
+        val state by vm.uiState.collectAsStateWithLifecycle()
+        val profile = (state as? UiState.Success)?.data
+          ?: PlayerProfileDoc(
+            id = GameRepository.LOCAL_USER_ID,
+            userId = GameRepository.LOCAL_USER_ID,
+            displayName = "پیکسل",
+            level = 5L,
+            coins = 240L,
+          )
+        GameHudScreen(
+          profile = profile,
+          settings = GameUiSettings(),
+          viewModel = vm,
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+    // Tap VIP badge on HUD -> routes directly to ShopPanel Featured & VIP tab
+    composeRule.onNodeWithTag("hud_vip_badge").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("shop_panel").assertIsDisplayed()
+    composeRule.onNodeWithTag("shop_card_vip_guardian_30d").assertIsDisplayed()
+
+    // Tap '+' on Coin Capsule -> switches directly to Coins sub-tab & claim +1200 coins
+    val coinsStart = repo.observeProfile(GameRepository.LOCAL_USER_ID).first()?.coins ?: 240L
+    composeRule.onNodeWithTag("shop_coin_add_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("shop_buy_coins_architect_vault").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("shop_buy_coins_survival_chest").performClick()
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+    val coinsAfterPack = repo.observeProfile(GameRepository.LOCAL_USER_ID).first()?.coins ?: 0L
+    assertEquals(coinsStart + 1700L, coinsAfterPack)
+
+    // Switch back to VIP & Bundles tab -> activate VIP pass + buy one-time Workshop bundle
+    composeRule.onNodeWithTag("shop_tab_featured_vip").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("shop_buy_vip_guardian_30d").performClick()
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+    val afterVip = repo.observeProfile(GameRepository.LOCAL_USER_ID).first()
+    assertTrue(afterVip?.isVipActive() == true)
+    assertEquals(coinsAfterPack - 1200L, afterVip?.coins)
+
+    composeRule.onNodeWithTag("shop_buy_bundle_workshop_repair").performClick()
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+    val afterBundle = repo.observeProfile(GameRepository.LOCAL_USER_ID).first()
+    assertTrue(afterBundle?.shopOneTimePurchases?.contains("bundle_workshop_repair") == true)
+    val invAfterBundle = repo.observeInventory(GameRepository.LOCAL_USER_ID).first()
+    assertTrue(invAfterBundle.any { it.itemId == "wood" && it.quantity >= 10L })
+
+    // Switch to Hoho Market -> verify daily restock timer & buy flint pouch up to daily limit (2)
+    composeRule.onNodeWithTag("shop_tab_hoho_market").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("shop_hoho_restock_badge").assertIsDisplayed()
+    composeRule.onNodeWithTag("shop_buy_hoho_flint_pouch").performClick()
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+    composeRule.onNodeWithTag("shop_buy_hoho_flint_pouch").performClick()
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+    composeRule.onNodeWithText("تکمیل سقف روزانه").assertIsDisplayed()
   }
 }

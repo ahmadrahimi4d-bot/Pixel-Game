@@ -298,6 +298,42 @@ fun CharacterBackpackItemGlyph(
                 drawPath(pelt, color = tint)
             }
 
+            "meat_raw" -> {
+                val steak = Path().apply {
+                    moveTo(w * 0.22f, h * 0.36f)
+                    quadraticTo(w * 0.36f, h * 0.14f, w * 0.72f, h * 0.22f)
+                    quadraticTo(w * 0.88f, h * 0.36f, w * 0.78f, h * 0.68f)
+                    quadraticTo(w * 0.62f, h * 0.86f, w * 0.28f, h * 0.78f)
+                    quadraticTo(w * 0.12f, h * 0.64f, w * 0.22f, h * 0.36f)
+                    close()
+                }
+                drawPath(steak, color = tint)
+                drawCircle(
+                    color = Color(0x55080A0D),
+                    radius = w * 0.11f,
+                    center = Offset(w * 0.44f, h * 0.48f),
+                )
+            }
+
+            "fat" -> {
+                val drop = Path().apply {
+                    moveTo(w * 0.50f, h * 0.12f)
+                    quadraticTo(w * 0.82f, h * 0.48f, w * 0.74f, h * 0.72f)
+                    quadraticTo(w * 0.64f, h * 0.88f, w * 0.50f, h * 0.88f)
+                    quadraticTo(w * 0.36f, h * 0.88f, w * 0.26f, h * 0.72f)
+                    quadraticTo(w * 0.18f, h * 0.48f, w * 0.50f, h * 0.12f)
+                    close()
+                }
+                drawPath(drop, color = tint)
+                drawLine(
+                    color = Color(0x45080A0D),
+                    start = Offset(w * 0.42f, h * 0.52f),
+                    end = Offset(w * 0.40f, h * 0.72f),
+                    strokeWidth = strokeThin,
+                    cap = StrokeCap.Round,
+                )
+            }
+
             else -> {
                 drawCircle(
                     color = tint,

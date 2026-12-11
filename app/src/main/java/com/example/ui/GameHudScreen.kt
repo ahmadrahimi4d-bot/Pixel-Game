@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.PlayerProfileDoc
+import com.example.game.ShopSubTab
 import com.example.ui.components.HudActionCluster
 import com.example.ui.components.HudAttackMode
 import com.example.ui.components.HudAutoToggleButton
@@ -78,6 +79,7 @@ fun GameHudScreen(
 
     var activeSubPage by remember { mutableStateOf(GameFullScreenPage.NONE) }
     var activeHubTab by remember { mutableStateOf(CharacterHubTab.BACKPACK) }
+    var activeShopSubTab by remember { mutableStateOf(ShopSubTab.FEATURED_VIP) }
     var autoEnabled by remember { mutableStateOf(false) }
     var designGridActive by remember { mutableStateOf(false) }
     var previewModeIndex by remember { mutableStateOf(0) }
@@ -185,7 +187,11 @@ fun GameHudScreen(
                 ) {
                     HudVipBadge(
                         scale = scale,
-                        onClick = { viewModel.postHudFeedback("صفحه اختصاصی VIP در مرحله خودش باز می‌شود") },
+                        onClick = {
+                            activeHubTab = CharacterHubTab.SHOP
+                            activeShopSubTab = ShopSubTab.FEATURED_VIP
+                            activeSubPage = GameFullScreenPage.CHARACTER_BACKPACK_HUB
+                        },
                         modifier = Modifier.padding(top = 1.dp * scale),
                     )
                     Spacer(modifier = Modifier.width(14.dp * scale))
@@ -302,6 +308,7 @@ fun GameHudScreen(
                             testTagName = "hud_shop_button",
                             onClick = {
                                 activeHubTab = CharacterHubTab.SHOP
+                                activeShopSubTab = ShopSubTab.FEATURED_VIP
                                 activeSubPage = GameFullScreenPage.CHARACTER_BACKPACK_HUB
                             },
                         )
@@ -422,6 +429,7 @@ fun GameHudScreen(
                     initialTab = activeHubTab,
                     viewModel = viewModel,
                     onClose = { activeSubPage = GameFullScreenPage.NONE },
+                    initialShopSubTab = activeShopSubTab,
                 )
                 GameFullScreenPage.NONE -> Unit
             }

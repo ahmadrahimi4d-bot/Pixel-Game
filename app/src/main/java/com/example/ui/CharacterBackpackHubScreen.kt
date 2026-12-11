@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,7 +54,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -66,6 +64,7 @@ import com.example.data.GameRepository
 import com.example.data.InventoryEntryDoc
 import com.example.data.PlayerProfileDoc
 import com.example.game.GameItemCatalog
+import com.example.game.ShopSubTab
 import com.example.ui.components.ChamferedHudSurface
 import com.example.ui.components.HudOutlinedText
 import com.example.ui.theme.HudIvory
@@ -91,11 +90,13 @@ fun CharacterBackpackHubScreen(
     initialTab: CharacterHubTab,
     viewModel: GameViewModel,
     onClose: () -> Unit,
+    initialShopSubTab: ShopSubTab = ShopSubTab.FEATURED_VIP,
 ) {
     val inventory by viewModel.inventory.collectAsStateWithLifecycle()
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
 
     var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+    var activeShopSubTab by remember(initialShopSubTab) { mutableStateOf(initialShopSubTab) }
     var selectedSlotIndex by remember { mutableStateOf<Int?>(null) }
     var showNameEditor by remember { mutableStateOf(false) }
 
@@ -187,7 +188,12 @@ fun CharacterBackpackHubScreen(
                         scale = scale,
                         onActiveTabCenterRootY = { activeTabCenterRootY = it },
                         onClose = onClose,
-                        onSelectTab = { activeTab = it },
+                        onSelectTab = { nextTab ->
+                            if (nextTab == CharacterHubTab.SHOP && activeTab != CharacterHubTab.SHOP) {
+                                activeShopSubTab = ShopSubTab.FEATURED_VIP
+                            }
+                            activeTab = nextTab
+                        },
                     )
 
                     // Vertical Divider between Rail & Content with Diamond aligned on active tab
@@ -243,6 +249,7 @@ fun CharacterBackpackHubScreen(
                                             viewModel.sortBackpackInventory()
                                         },
                                         onAddCoinsClick = {
+                                            activeShopSubTab = ShopSubTab.COINS
                                             activeTab = CharacterHubTab.SHOP
                                         },
                                         onSlotClick = { slotIdx, _, unlocked ->
@@ -293,6 +300,7 @@ fun CharacterBackpackHubScreen(
                                     inventoryCounts = inventoryCounts,
                                     scale = scale,
                                     onAddCoinsClick = {
+                                        activeShopSubTab = ShopSubTab.COINS
                                         activeTab = CharacterHubTab.SHOP
                                     },
                                     onCraftClick = { recipe ->
@@ -327,10 +335,14 @@ fun CharacterBackpackHubScreen(
                             }
 
                             CharacterHubTab.SHOP -> {
-                                HubTabStagePlaceholder(
-                                    tab = activeTab,
+                                ShopPanel(
+                                    profile = profile,
+                                    initialSubTab = activeShopSubTab,
                                     scale = scale,
-                                    onSwitchToBackpack = { activeTab = CharacterHubTab.BACKPACK },
+                                    onPurchaseOffer = { offer ->
+                                        viewModel.purchaseShopOffer(offer)
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         }
@@ -344,7 +356,7 @@ fun CharacterBackpackHubScreen(
                     exit = fadeOut(),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 34.dp * scale),
+                        .padding(top = 6.dp * scale),
                 ) {
                     ChamferedHudSurface(
                         chamfer = 6.dp,
@@ -533,102 +545,6 @@ internal fun VerticalDiamondDivider(
             close()
         }
         drawPath(diamond, color = HudIvory.copy(alpha = 0.80f))
-    }
-}
-
-@Composable
-private fun HubTabStagePlaceholder(
-    tab: CharacterHubTab,
-    scale: Float,
-    onSwitchToBackpack: () -> Unit,
-) {
-    val hapticsEnabled = LocalGameHapticsEnabled.current
-    val haptic = LocalHapticFeedback.current
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp * scale)
-                .testTag("hub_tab_placeholder_${tab.name.lowercase()}"),
-            contentAlignment = Alignment.Center,
-        ) {
-            ChamferedHudSurface(
-                chamfer = 10.dp * scale,
-                fillColor = Color(0xBD11171D),
-                recessedGutterColor = null,
-                outerBorderColor = HudIvory.copy(alpha = 0.34f),
-                outerBorderWidth = 1.1.dp,
-                innerPlateBorderColor = HudIvory.copy(alpha = 0.12f),
-                modifier = Modifier
-                    .widthIn(max = 400.dp)
-                    .padding(14.dp),
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 24.dp * scale, vertical = 20.dp * scale),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp * scale),
-                ) {
-                    Image(
-                        painter = painterResource(id = tab.iconRes),
-                        contentDescription = tab.titleFa,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(32.dp * scale),
-                    )
-                    HudOutlinedText(
-                        text = tab.titleFa,
-                        style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = (15f * scale).sp,
-                        ),
-                        color = HudIvory,
-                        outlineWidthDp = 0.8.dp * scale,
-                        layoutDirection = LayoutDirection.Rtl,
-                    )
-                    Text(
-                        text = "طراحی و پیاده‌سازی جزئیات «${tab.titleFa}» در مرحله بعدی انجام می‌شود.",
-                        style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = (11.5f * scale).sp,
-                        ),
-                        color = HudIvory.copy(alpha = 0.78f),
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp * scale))
-                    ChamferedHudSurface(
-                        chamfer = 7.dp,
-                        fillColor = Color(0xE1272F38),
-                        recessedGutterColor = null,
-                        outerBorderColor = HudIvory.copy(alpha = 0.75f),
-                        outerBorderWidth = 1.2.dp,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
-                            .clickable {
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSwitchToBackpack()
-                            },
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            HudOutlinedText(
-                                text = "بازگشت به کوله‌پشتی",
-                                style = TextStyle(
-                                    fontFamily = VazirmatnFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.5.sp,
-                                ),
-                                color = HudIvory,
-                                outlineWidthDp = 0.75.dp,
-                                layoutDirection = LayoutDirection.Rtl,
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

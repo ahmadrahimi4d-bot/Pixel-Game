@@ -9,6 +9,9 @@ import com.example.game.HohoQuestDef
 import com.example.game.MissionCatalog
 import com.example.game.MissionDef
 import com.example.game.MissionRewardKind
+import com.example.game.ShopCatalog
+import com.example.game.ShopOfferDef
+import com.example.game.ShopOfferKind
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -89,6 +92,10 @@ class GameRepository(
         private const val KEY_PREDATORS_DEFEATED = "predators_defeated"
         private const val KEY_CARCASSES_SKINNED = "carcasses_skinned"
         private const val KEY_ARENA_CLEARED = "arena_last_cleared_ms"
+        private const val KEY_VIP_EXPIRY_MS = "vip_expiry_ms"
+        private const val KEY_SHOP_DAILY_DATE = "shop_daily_reset_date"
+        private const val KEY_SHOP_DAILY_COUNTS = "shop_daily_counts_json"
+        private const val KEY_SHOP_ONE_TIME = "shop_one_time_purchases"
         private const val KEY_INVENTORY = "inventory_json"
 
         private const val KEY_HAPTICS = "ui_haptics_enabled"
@@ -249,6 +256,20 @@ class GameRepository(
                 .putLong(KEY_COINS, 240L)
                 .apply()
         }
+        val dailyCountsRaw = prefs.getString(KEY_SHOP_DAILY_COUNTS, "") ?: ""
+        val parsedDailyCounts = buildMap<String, Long> {
+            if (dailyCountsRaw.isNotBlank()) {
+                runCatching {
+                    val obj = JSONObject(dailyCountsRaw)
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        put(k, obj.optLong(k, 0L).coerceAtLeast(0L))
+                    }
+                }
+            }
+        }
+        val oneTimeRaw = prefs.getString(KEY_SHOP_ONE_TIME, "") ?: ""
         return PlayerProfileDoc(
             id = LOCAL_USER_ID,
             userId = LOCAL_USER_ID,
@@ -282,6 +303,10 @@ class GameRepository(
             predatorsDefeated = prefs.getLong(KEY_PREDATORS_DEFEATED, 0L),
             carcassesSkinned = prefs.getLong(KEY_CARCASSES_SKINNED, 0L),
             arenaLastClearedMs = prefs.getLong(KEY_ARENA_CLEARED, 0L),
+            vipExpiryMs = prefs.getLong(KEY_VIP_EXPIRY_MS, 0L),
+            shopDailyResetDate = prefs.getString(KEY_SHOP_DAILY_DATE, "") ?: "",
+            shopDailyCounts = parsedDailyCounts,
+            shopOneTimePurchases = oneTimeRaw.split(",").filter { it.isNotBlank() }.distinct(),
         )
     }
 
@@ -291,7 +316,13 @@ class GameRepository(
             slottedToolIds = profile.slottedToolIds.distinct(),
             slottedWeaponSlots = paddedWeapons,
             backpackCapacity = profile.backpackCapacity.coerceIn(BASE_BACKPACK_CAPACITY, MAX_BACKPACK_CAPACITY),
+            shopOneTimePurchases = profile.shopOneTimePurchases.distinct(),
         )
+        val dailyCountsJson = JSONObject().apply {
+            normalizedProfile.shopDailyCounts.forEach { (k, v) ->
+                if (k.isNotBlank() && v > 0L) put(k, v)
+            }
+        }.toString()
         prefs.edit()
             .putString(KEY_DISPLAY_NAME, normalizedProfile.displayName)
             .putLong(KEY_LEVEL, normalizedProfile.level)
@@ -322,6 +353,10 @@ class GameRepository(
             .putLong(KEY_PREDATORS_DEFEATED, normalizedProfile.predatorsDefeated)
             .putLong(KEY_CARCASSES_SKINNED, normalizedProfile.carcassesSkinned)
             .putLong(KEY_ARENA_CLEARED, normalizedProfile.arenaLastClearedMs)
+            .putLong(KEY_VIP_EXPIRY_MS, normalizedProfile.vipExpiryMs)
+            .putString(KEY_SHOP_DAILY_DATE, normalizedProfile.shopDailyResetDate)
+            .putString(KEY_SHOP_DAILY_COUNTS, dailyCountsJson)
+            .putString(KEY_SHOP_ONE_TIME, normalizedProfile.shopOneTimePurchases.joinToString(","))
             .apply()
         localProfileFlow.value = normalizedProfile
     }
@@ -1409,6 +1444,107 @@ class GameRepository(
             )
         )
         return awardGatherAndXp(itemDeltas = itemDeltas, xpGain = xpGain)
+    }
+
+    suspend fun purchaseShopOffer(
+        offer: ShopOfferDef,
+        nowMs: Long = System.currentTimeMillis(),
+        todayKey: String = ShopCatalog.currentDayKey(),
+    ): Result<String> {
+        val prev = localProfileFlow.value
+        return when (offer.kind) {
+            ShopOfferKind.BACKPACK_UPGRADE -> {
+                val res = expandBackpackCapacity()
+                if (res.isSuccess) {
+                    val cap = res.getOrNull() ?: prev.backpackCapacity
+                    Result.success("ظرفیت کوله‌پشتی به $cap خانه افزایش یافت")
+                } else {
+                    Result.failure(res.exceptionOrNull() ?: IllegalStateException("خطا در ارتقای کوله"))
+                }
+            }
+
+            ShopOfferKind.COIN_PACK -> {
+                val nextCoins = (prev.coins + offer.coinGrant).coerceAtMost(999_999L)
+                writeLocalProfile(prev.copy(coins = nextCoins))
+                Result.success("+${offer.coinGrant} سکه به موجودی اضافه شد")
+            }
+
+            ShopOfferKind.VIP_PASS -> {
+                if (prev.vipExpiryMs > nowMs) {
+                    return Result.failure(IllegalStateException("نشان VIP هم‌اکنون فعال است"))
+                }
+                if (prev.coins < offer.coinPrice) {
+                    return Result.failure(IllegalStateException("سکه کافی نیست"))
+                }
+                writeLocalProfile(
+                    prev.copy(
+                        coins = prev.coins - offer.coinPrice,
+                        vipExpiryMs = nowMs + ShopCatalog.VIP_DURATION_MS,
+                        oil = (prev.oil + offer.oilGrant).coerceAtMost(100.0),
+                    )
+                )
+                Result.success("نشان محافظ VIP برای ۳۰ روز فعال شد!")
+            }
+
+            ShopOfferKind.BUNDLE -> {
+                if (offer.oneTimeOnly && prev.shopOneTimePurchases.contains(offer.id)) {
+                    return Result.failure(IllegalStateException("این بسته قبلاً خریداری شده است"))
+                }
+                if (prev.coins < offer.coinPrice) {
+                    return Result.failure(IllegalStateException("سکه کافی نیست"))
+                }
+                val itemDeltas = offer.itemGrants.associate { it.itemId to it.quantity }
+                val nextOneTime = if (offer.oneTimeOnly) {
+                    (prev.shopOneTimePurchases + offer.id).distinct()
+                } else {
+                    prev.shopOneTimePurchases
+                }
+                writeLocalProfile(
+                    prev.copy(
+                        coins = prev.coins - offer.coinPrice,
+                        oil = (prev.oil + offer.oilGrant).coerceAtMost(100.0),
+                        energy = (prev.energy + offer.energyGrant).coerceAtMost(prev.maxEnergy),
+                        hp = (prev.hp + offer.hpGrant).coerceAtMost(prev.maxHp),
+                        shopOneTimePurchases = nextOneTime,
+                    )
+                )
+                if (itemDeltas.isNotEmpty()) {
+                    awardGatherAndXp(itemDeltas = itemDeltas, xpGain = 0L)
+                }
+                Result.success("«${offer.titleFa}» خریداری و به کوله اضافه شد")
+            }
+
+            ShopOfferKind.HOHO_SUPPLY -> {
+                val activeDaily = if (prev.shopDailyResetDate == todayKey) {
+                    prev.shopDailyCounts.toMutableMap()
+                } else {
+                    mutableMapOf()
+                }
+                val boughtToday = activeDaily[offer.id] ?: 0L
+                if (offer.dailyLimit > 0 && boughtToday >= offer.dailyLimit.toLong()) {
+                    return Result.failure(IllegalStateException("سقف خرید امروز این کالا تکمیل شده است"))
+                }
+                if (prev.coins < offer.coinPrice) {
+                    return Result.failure(IllegalStateException("سکه کافی نیست"))
+                }
+                activeDaily[offer.id] = boughtToday + 1L
+                val itemDeltas = offer.itemGrants.associate { it.itemId to it.quantity }
+                writeLocalProfile(
+                    prev.copy(
+                        coins = prev.coins - offer.coinPrice,
+                        oil = (prev.oil + offer.oilGrant).coerceAtMost(100.0),
+                        energy = (prev.energy + offer.energyGrant).coerceAtMost(prev.maxEnergy),
+                        hp = (prev.hp + offer.hpGrant).coerceAtMost(prev.maxHp),
+                        shopDailyResetDate = todayKey,
+                        shopDailyCounts = activeDaily,
+                    )
+                )
+                if (itemDeltas.isNotEmpty()) {
+                    awardGatherAndXp(itemDeltas = itemDeltas, xpGain = 0L)
+                }
+                Result.success("«${offer.titleFa}» خریداری شد")
+            }
+        }
     }
 
     suspend fun placeStructure(
