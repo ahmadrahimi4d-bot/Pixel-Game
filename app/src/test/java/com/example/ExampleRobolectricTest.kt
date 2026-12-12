@@ -336,4 +336,140 @@ class ExampleRobolectricTest {
     Shadows.shadowOf(Looper.getMainLooper()).idle()
     composeRule.onNodeWithText("تکمیل سقف روزانه").assertIsDisplayed()
   }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `settings panel toggles haptics and particles, resets defaults, and routes to main menu from hud`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = GameRepository(context, cloudSyncEnabled = false)
+    repo.ensureInitialProfile("پیکسل").getOrThrow()
+    repo.updateProfile(mapOf("prologueSeen" to true)).getOrThrow()
+    val vm = GameViewModel(GameRepository.LOCAL_USER_ID, "پیکسل", repo)
+    vm.enterGameFromMenu()
+
+    composeRule.setContent {
+      PixelGameTheme {
+        val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by vm.uiSettings.collectAsStateWithLifecycle()
+        val profile = (state as? UiState.Success)?.data
+          ?: PlayerProfileDoc(
+            id = GameRepository.LOCAL_USER_ID,
+            userId = GameRepository.LOCAL_USER_ID,
+            displayName = "پیکسل",
+            level = 5L,
+            coins = 240L,
+            prologueSeen = true,
+          )
+        GameHudScreen(
+          profile = profile,
+          settings = settings,
+          viewModel = vm,
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+    // Open Settings from HUD gear button
+    composeRule.onNodeWithTag("hud_settings_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("fullscreen_settings_page").assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_hud_opacity_slider").assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_hud_opacity_value").assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_return_main_menu_button").assertIsDisplayed()
+
+    // Toggle haptics & ambient particles off -> persists to repository
+    composeRule.onNodeWithTag("settings_haptics_switch").performClick()
+    composeRule.onNodeWithTag("settings_particles_switch").performClick()
+    composeRule.waitForIdle()
+    assertEquals(false, vm.uiSettings.value.hapticsEnabled)
+    assertEquals(false, vm.uiSettings.value.ambientParticles)
+    assertEquals(false, repo.loadHapticsEnabled())
+    assertEquals(false, repo.loadAmbientParticles())
+
+    // Reset to defaults restores initial settings
+    composeRule.onNodeWithTag("settings_reset_defaults_button").performClick()
+    composeRule.waitForIdle()
+    assertEquals(true, vm.uiSettings.value.hapticsEnabled)
+    assertEquals(true, vm.uiSettings.value.ambientParticles)
+    assertEquals(0.92f, vm.uiSettings.value.hudOpacity, 0.001f)
+
+    // Return to main menu sets showMainMenu = true
+    composeRule.onNodeWithTag("settings_return_main_menu_button").performClick()
+    composeRule.waitForIdle()
+    assertTrue(vm.showMainMenu.value)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `explorer notebook enforces zero-spoiler locked logs, switches tabs, and filters survival guide`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = GameRepository(context, cloudSyncEnabled = false)
+    repo.ensureInitialProfile("پیکسل").getOrThrow()
+    repo.updateProfile(
+      mapOf(
+        "prologueSeen" to true,
+        "unlockedLogs" to listOf("log_1", "log_2"),
+      ),
+    ).getOrThrow()
+    val vm = GameViewModel(GameRepository.LOCAL_USER_ID, "پیکسل", repo)
+    vm.enterGameFromMenu()
+
+    val notebookProfile = PlayerProfileDoc(
+      id = GameRepository.LOCAL_USER_ID,
+      userId = GameRepository.LOCAL_USER_ID,
+      displayName = "پیکسل",
+      level = 5L,
+      unlockedLogs = listOf("log_1", "log_2"),
+      prologueSeen = true,
+    )
+    val built = com.example.ui.buildExplorerNotebookState(notebookProfile)
+    val lockedLog4 = built.entries.first { it.id == "log_4" }
+    assertEquals("لوح ۴ • کشف‌نشده", lockedLog4.title)
+    assertEquals("رمزنگاری‌شده", lockedLog4.locationFa)
+    assertTrue(!lockedLog4.displayBody.contains("غار تاریک"))
+
+    composeRule.setContent {
+      PixelGameTheme {
+        val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by vm.uiSettings.collectAsStateWithLifecycle()
+        val profile = (state as? UiState.Success)?.data ?: notebookProfile
+        GameHudScreen(
+          profile = profile,
+          settings = settings,
+          viewModel = vm,
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+    // Open Explorer Notebook from HUD book button
+    composeRule.onNodeWithTag("hud_notebook_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("fullscreen_explorer_notebook_page").assertIsDisplayed()
+    composeRule.onNodeWithTag("notebook_reader_card").assertIsDisplayed()
+
+    // Navigate to World & Characters tab -> shows encrypted unknown faction & unknown regions
+    composeRule.onNodeWithTag("notebook_tab_world").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("notebook_world_tab").assertIsDisplayed()
+    composeRule.onNodeWithText("نیروی ناشناخته").assertIsDisplayed()
+    composeRule.onNodeWithTag("notebook_replay_prologue_button").assertIsDisplayed()
+
+    // Navigate to Survival Guide tab -> filter Tools & Weapons and select stone_axe
+    composeRule.onNodeWithTag("notebook_tab_guide").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("notebook_guide_tab").assertIsDisplayed()
+    composeRule.onNodeWithTag("guide_filter_tools").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("guide_item_card_stone_axe").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("guide_selected_detail_bar").assertIsDisplayed()
+
+    // Close notebook returns to HUD
+    composeRule.onNodeWithTag("close_menu_codex_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("fullscreen_explorer_notebook_page").assertDoesNotExist()
+  }
 }

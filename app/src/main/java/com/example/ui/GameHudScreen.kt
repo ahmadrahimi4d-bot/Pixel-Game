@@ -413,6 +413,10 @@ fun GameHudScreen(
                 GameFullScreenPage.EXPLORER_NOTEBOOK -> FullScreenExplorerNotebookPage(
                     profile = profile,
                     onClose = { activeSubPage = GameFullScreenPage.NONE },
+                    onReplayPrologue = {
+                        activeSubPage = GameFullScreenPage.NONE
+                        viewModel.replayPrologue()
+                    },
                 )
                 GameFullScreenPage.SETTINGS -> FullScreenSettingsPage(
                     profile = profile,
@@ -421,6 +425,10 @@ fun GameHudScreen(
                     onReplayPrologue = {
                         activeSubPage = GameFullScreenPage.NONE
                         viewModel.replayPrologue()
+                    },
+                    onReturnToMainMenu = {
+                        activeSubPage = GameFullScreenPage.NONE
+                        viewModel.returnToMainMenu()
                     },
                     onClose = { activeSubPage = GameFullScreenPage.NONE },
                 )

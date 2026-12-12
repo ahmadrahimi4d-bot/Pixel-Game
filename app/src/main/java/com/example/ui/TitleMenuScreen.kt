@@ -359,6 +359,10 @@ fun MainMenuScreen(
                 GameFullScreenPage.EXPLORER_NOTEBOOK -> FullScreenExplorerNotebookPage(
                     profile = profile,
                     onClose = { activeSubPage = GameFullScreenPage.NONE },
+                    onReplayPrologue = {
+                        activeSubPage = GameFullScreenPage.NONE
+                        onReplayPrologue()
+                    },
                 )
                 GameFullScreenPage.SETTINGS -> FullScreenSettingsPage(
                     profile = profile,

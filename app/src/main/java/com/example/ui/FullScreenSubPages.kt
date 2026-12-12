@@ -1,43 +1,9 @@
 package com.example.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.PlayerProfileDoc
 import com.example.game.StoryCatalog
-import com.example.ui.theme.HudIvory
-import com.example.ui.theme.LocalGameHapticsEnabled
-import com.example.ui.theme.VazirmatnFontFamily
 import com.example.viewmodel.GameUiSettings
 
 enum class GameFullScreenPage {
@@ -52,8 +18,10 @@ data class ExplorerNotebookEntry(
     val title: String,
     val locationFa: String,
     val actFa: String,
+    val actShortFa: String,
     val unlocked: Boolean,
     val displayBody: String,
+    val pixelAnalysisFa: String?,
 )
 
 data class ExplorerNotebookUiState(
@@ -63,38 +31,92 @@ data class ExplorerNotebookUiState(
     val headerSummary: String,
 )
 
+private val actFullTitles = mapOf(
+    "پرده ۱" to "پرده ۱: بیداری در جنگل انبوه",
+    "پرده ۲" to "پرده ۲: آن‌سوی رودخانه و سنگلاخ",
+    "پرده ۳" to "پرده ۳: غار تاریک و دره‌ی راهزنان",
+    "پرده ۴" to "پرده ۴: کوهستان یخبندان و راز سقوط",
+    "پرده ۵" to "پرده ۵: آرنا و قلب جنگل",
+)
+
+private val logPixelNotes = mapOf(
+    "log_1" to "نخستین سنگ‌نوشته‌ی بازمانده از عصر معماران در تپه‌ی پایگاه؛ تأکید بر برداشت متعادل و بازگشت طبیعی منابع جنگل.",
+    "log_2" to "ثبت مسیر عبور به سوی کرانه‌ی رودخانه و ترکیب خاک رس و آهک برای سازه‌های مقاوم در برابر رطوبت.",
+    "log_3" to "گزارش مهندسی معماران درباره‌ی کوره‌های سنگلاخ و رفتار تهاجمی شکارچیان سنگی هنگام غروب.",
+    "log_4" to "هشدار تیم استخراج درباره‌ی فضای کم‌نور غار تاریک و نشانه‌های نخستین ظهور سایه‌های بی‌صدا.",
+    "log_5" to "مستندات فنی دستگاه جابه‌جایی سازه‌ها برای انتقال بدون آسیب تجهیزات و مدیریت مصرف باتری.",
+    "log_6" to "یادداشت راهزنان دره درباره‌ی شکستن قفل‌های سنگی با آهن و تلاش برای تصرف هسته‌های آبی.",
+    "log_7" to "تحلیل آسیب‌شناسی شکاف هسته‌ی مرکزی؛ تایید بی‌اثربودن سلاح‌های ساده و نیاز به انرژی و آتش واقعی.",
+    "log_8" to "شرح پروتکل امنیتی قفل‌های سنگی معماران؛ آزمون ادراک برای سپردن ابزارهای انرژی‌محور.",
+    "log_9" to "رمزگشایی فرمان خودکار هسته پس از ۲۱۳ سال؛ افشای دلیل اصلی ارسال پالس اضطراری به مدار پیکسل.",
+    "log_10" to "پیام پایانی معماران در دروازه‌ی آرنا؛ حقیقت پیوند سایه‌ها با خاطره‌ی آسیب‌دیده‌ی جنگل.",
+)
+
+private fun normalizeActKey(rawActFa: String): String = when {
+    rawActFa.startsWith("پرده ۴") -> "پرده ۴"
+    else -> rawActFa
+}
+
 /**
- * Preserved Explorer Notebook domain logic: resolves unlocked vs sealed story logs
- * from [PlayerProfileDoc.unlockedLogs] and [StoryCatalog.dataLogs] for the future full-screen UI.
+ * Spoiler-free Explorer Notebook state builder:
+ * uncollected logs never reveal their landmark title, biome/location, or locked act name.
  */
 fun buildExplorerNotebookState(profile: PlayerProfileDoc): ExplorerNotebookUiState {
-    val entries = StoryCatalog.dataLogs.map { log ->
-        val unlocked = log.id in profile.unlockedLogs
-        ExplorerNotebookEntry(
-            id = log.id,
-            title = log.title,
-            locationFa = log.locationFa,
-            actFa = log.actFa,
-            unlocked = unlocked,
-            displayBody = if (unlocked) {
-                log.body
-            } else {
-                "این لوح هنوز در «${log.locationFa}» مدفون است."
-            },
-        )
+    val unlockedSet = profile.unlockedLogs.toSet()
+    val unlockedActs = StoryCatalog.dataLogs
+        .filter { it.id in unlockedSet }
+        .map { normalizeActKey(it.actFa) }
+        .toSet()
+
+    val entries = StoryCatalog.dataLogs.mapIndexed { index, log ->
+        val unlocked = log.id in unlockedSet
+        val actKey = normalizeActKey(log.actFa)
+        val actUnlocked = actKey in unlockedActs
+        val resolvedActHeader = if (actUnlocked) {
+            actFullTitles[actKey] ?: actKey
+        } else {
+            "$actKey • منطقه‌ی ناشناخته"
+        }
+
+        if (unlocked) {
+            ExplorerNotebookEntry(
+                id = log.id,
+                title = log.title,
+                locationFa = log.locationFa,
+                actFa = resolvedActHeader,
+                actShortFa = actKey,
+                unlocked = true,
+                displayBody = log.body,
+                pixelAnalysisFa = logPixelNotes[log.id],
+            )
+        } else {
+            ExplorerNotebookEntry(
+                id = log.id,
+                title = "لوح ${toPersianDigits(index + 1)} • کشف‌نشده",
+                locationFa = "رمزنگاری‌شده",
+                actFa = resolvedActHeader,
+                actShortFa = actKey,
+                unlocked = false,
+                displayBody = "داده‌ی این لوح هنوز رمزگشایی نشده است. در کاوش مناطق جدید به دنبال فرستنده‌ی آن بگرد تا نام و متن کاملش ثبت شود.",
+                pixelAnalysisFa = null,
+            )
+        }
     }
-    val unlockedCount = profile.unlockedLogs.size
-    val totalCount = StoryCatalog.dataLogs.size
+    val unlockedCount = entries.count { it.unlocked }
+    val totalCount = entries.size
     return ExplorerNotebookUiState(
         entries = entries,
         unlockedCount = unlockedCount,
         totalCount = totalCount,
-        headerSummary = "دفترچه کاوش • $unlockedCount / $totalCount لوح",
+        headerSummary = "دفترچه کاوش • ${toPersianDigits(unlockedCount)} از ${toPersianDigits(totalCount)} لوح",
     )
 }
 
 data class GameSettingsScreenState(
     val displayName: String,
+    val level: Long,
+    val unlockedLogsCount: Int,
+    val totalLogsCount: Int,
     val hapticsEnabled: Boolean,
     val ambientParticles: Boolean,
     val hudOpacity: Float,
@@ -106,7 +128,9 @@ class GameSettingsActions(
     val onToggleHaptics: (Boolean) -> Unit,
     val onToggleAmbientParticles: (Boolean) -> Unit,
     val onChangeHudOpacity: (Float) -> Unit,
+    val onResetDefaults: () -> Unit,
     val onReplayPrologue: () -> Unit,
+    val onReturnToMainMenu: (() -> Unit)?,
     val onSignOut: (() -> Unit)?,
     val onClose: () -> Unit,
 )
@@ -116,22 +140,34 @@ data class GameSettingsController(
     val actions: GameSettingsActions,
 )
 
-/**
- * Preserved Settings logic & callbacks: maintains haptics, ambient particles, HUD opacity,
- * prologue replay, and optional account sign-out without any legacy floating dialog UI.
- */
 @Composable
 fun rememberGameSettingsController(
     profile: PlayerProfileDoc,
     settings: GameUiSettings,
     onUpdateSettings: (GameUiSettings) -> Unit,
     onReplayPrologue: () -> Unit,
+    onReturnToMainMenu: (() -> Unit)? = null,
     onSignOut: (() -> Unit)? = null,
     onClose: () -> Unit,
 ): GameSettingsController {
-    return remember(profile.displayName, settings, onUpdateSettings, onReplayPrologue, onSignOut, onClose) {
+    return remember(
+        profile.displayName,
+        profile.level,
+        profile.unlockedLogs,
+        settings,
+        onUpdateSettings,
+        onReplayPrologue,
+        onReturnToMainMenu,
+        onSignOut,
+        onClose,
+    ) {
+        val totalLogs = StoryCatalog.dataLogs.size
+        val unlockedLogs = profile.unlockedLogs.count { id -> StoryCatalog.dataLogs.any { it.id == id } }
         val state = GameSettingsScreenState(
             displayName = profile.displayName,
+            level = profile.level.coerceAtLeast(1L),
+            unlockedLogsCount = unlockedLogs,
+            totalLogsCount = totalLogs,
             hapticsEnabled = settings.hapticsEnabled,
             ambientParticles = settings.ambientParticles,
             hudOpacity = settings.hudOpacity,
@@ -148,9 +184,18 @@ fun rememberGameSettingsController(
             onChangeHudOpacity = { opacity ->
                 onUpdateSettings(settings.copy(hudOpacity = opacity.coerceIn(0.45f, 1.0f)))
             },
+            onResetDefaults = {
+                onUpdateSettings(GameUiSettings())
+            },
             onReplayPrologue = {
                 onClose()
                 onReplayPrologue()
+            },
+            onReturnToMainMenu = onReturnToMainMenu?.let { returnMenu ->
+                {
+                    onClose()
+                    returnMenu()
+                }
             },
             onSignOut = onSignOut?.let { signOut ->
                 {
@@ -164,35 +209,28 @@ fun rememberGameSettingsController(
     }
 }
 
-/**
- * Clean full-screen Explorer Notebook shell (old floating window visuals removed; logic preserved).
- * Detailed full-screen UI will be built in its dedicated design step.
- */
 @Composable
 fun FullScreenExplorerNotebookPage(
     profile: PlayerProfileDoc,
     onClose: () -> Unit,
+    onReplayPrologue: (() -> Unit)? = null,
 ) {
     val notebookState = remember(profile.unlockedLogs) { buildExplorerNotebookState(profile) }
-    FullScreenPlaceholderScaffold(
-        title = "دفترچه کاوش",
-        subtitle = "صفحه تمام‌صفحه دفترچه کاوش در مرحله خودش طراحی می‌شود (${notebookState.unlockedCount} از ${notebookState.totalCount} لوح)",
-        closeButtonTag = "close_menu_codex_button",
-        pageTag = "fullscreen_explorer_notebook_page",
+    ExplorerNotebookContent(
+        profile = profile,
+        notebookState = notebookState,
+        onReplayPrologue = onReplayPrologue,
         onClose = onClose,
     )
 }
 
-/**
- * Clean full-screen Settings shell (old floating window visuals removed; logic preserved).
- * Detailed full-screen UI will be built in its dedicated design step.
- */
 @Composable
 fun FullScreenSettingsPage(
     profile: PlayerProfileDoc,
     settings: GameUiSettings,
     onUpdateSettings: (GameUiSettings) -> Unit,
     onReplayPrologue: () -> Unit,
+    onReturnToMainMenu: (() -> Unit)? = null,
     onSignOut: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
@@ -201,112 +239,9 @@ fun FullScreenSettingsPage(
         settings = settings,
         onUpdateSettings = onUpdateSettings,
         onReplayPrologue = onReplayPrologue,
+        onReturnToMainMenu = onReturnToMainMenu,
         onSignOut = onSignOut,
         onClose = onClose,
     )
-    val pageTitle = if (controller.state.isAccountMode) "تنظیمات و حساب کاوشگر" else "تنظیمات"
-    FullScreenPlaceholderScaffold(
-        title = pageTitle,
-        subtitle = "صفحه تمام‌صفحه تنظیمات در مرحله خودش طراحی می‌شود",
-        closeButtonTag = "close_settings_button",
-        pageTag = "fullscreen_settings_page",
-        onClose = controller.actions.onClose,
-    )
-}
-
-@Composable
-private fun FullScreenPlaceholderScaffold(
-    title: String,
-    subtitle: String,
-    closeButtonTag: String,
-    pageTag: String,
-    onClose: () -> Unit,
-) {
-    val hapticsEnabled = LocalGameHapticsEnabled.current
-    val haptic = LocalHapticFeedback.current
-
-    BackHandler(onBack = onClose)
-
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF0A0E12))
-                .safeDrawingPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                .testTag(pageTag),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = TextStyle(
-                        fontFamily = VazirmatnFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                    ),
-                    color = HudIvory,
-                )
-
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 84.dp, minHeight = 48.dp)
-                        .border(1.dp, HudIvory.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                        .clickable {
-                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onClose()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .testTag(closeButtonTag),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "بازگشت",
-                        style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                        ),
-                        color = HudIvory,
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = title,
-                        style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                        ),
-                        color = HudIvory,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = subtitle,
-                        style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 13.sp,
-                        ),
-                        color = HudIvory.copy(alpha = 0.72f),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-    }
+    SettingsPanelContent(controller = controller)
 }
