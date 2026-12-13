@@ -16,6 +16,7 @@ import com.example.data.PlayerProfileDoc
 import com.example.ui.CharacterBackpackHubScreen
 import com.example.ui.CharacterHubTab
 import com.example.ui.GameHudScreen
+import com.example.ui.StudioSplashScreen
 import com.example.ui.theme.PixelGameTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.viewmodel.GameUiSettings
@@ -471,5 +472,31 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("close_menu_codex_button").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("fullscreen_explorer_notebook_page").assertDoesNotExist()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `redesigned studio splash screen renders vector logo, telemetry progress, and triggers skip on tap`() {
+    var skipped = false
+
+    composeRule.setContent {
+      PixelGameTheme {
+        StudioSplashScreen(
+          onSkip = { skipped = true },
+          previewProgress = 0.7f,
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("studio_splash_box").assertIsDisplayed()
+    composeRule.onNodeWithTag("studio_splash_logo").assertIsDisplayed()
+    composeRule.onNodeWithTag("studio_splash_progress").assertIsDisplayed()
+    composeRule.onNodeWithTag("studio_splash_skip_hint").assertIsDisplayed()
+    composeRule.onNodeWithText("در حال راه‌اندازی هسته‌ی پالس خاموش...").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("studio_splash_box").performClick()
+    composeRule.waitForIdle()
+    assertTrue(skipped)
   }
 }
