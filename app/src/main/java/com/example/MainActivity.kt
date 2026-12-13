@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
 
             var showSplash by remember { mutableStateOf(true) }
             LaunchedEffect(Unit) {
-                delay(1_800L)
+                delay(3_000L)
                 showSplash = false
             }
 

@@ -76,19 +76,19 @@ fun StudioSplashScreen(
     if (previewProgress == null) {
         LaunchedEffect(Unit) {
             launch {
-                bracketAlphaAnim.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+                bracketAlphaAnim.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
             }
             launch {
-                logoAlphaAnim.animateTo(1f, tween(durationMillis = 520, delayMillis = 90, easing = FastOutSlowInEasing))
+                logoAlphaAnim.animateTo(1f, tween(durationMillis = 620, delayMillis = 120, easing = FastOutSlowInEasing))
             }
             launch {
-                logoScaleAnim.animateTo(1f, tween(durationMillis = 620, delayMillis = 90, easing = FastOutSlowInEasing))
+                logoScaleAnim.animateTo(1f, tween(durationMillis = 720, delayMillis = 120, easing = FastOutSlowInEasing))
             }
             launch {
-                scanAnim.animateTo(1.15f, tween(durationMillis = 950, delayMillis = 280, easing = FastOutSlowInEasing))
+                scanAnim.animateTo(1.15f, tween(durationMillis = 1_350, delayMillis = 420, easing = FastOutSlowInEasing))
             }
             launch {
-                bootProgressAnim.animateTo(1f, tween(durationMillis = 1_750, easing = LinearEasing))
+                bootProgressAnim.animateTo(1f, tween(durationMillis = 2_900, easing = LinearEasing))
             }
         }
     }

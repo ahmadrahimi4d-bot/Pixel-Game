@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -34,10 +33,10 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Clean, background-free programmatic vector recreation of the FG Studio emblem,
- * geometric wordmark ("FG STUDIO"), and subtitle ("FUTURE GENERATION STUDIO").
+ * wide geometric wordmark ("FG STUDIO"), and subtitle ("FUTURE GENERATION STUDIO").
  *
- * Designed strictly on a transparent canvas so it blends seamlessly onto any backdrop
- * without rectangular borders or raster artifacts.
+ * Recreated strictly on a transparent canvas with proportions, bevel angles, negative-space
+ * channel widths, and flat-terminal geometric glyphs faithful to the brand mark.
  */
 @Composable
 fun FgStudioVectorLogo(
@@ -53,6 +52,10 @@ fun FgStudioVectorLogo(
         modifier
     }
 
+    val wordmarkWidth = emblemSize * 2.22f
+    // Match the virtual 460:38 aspect ratio strictly so horizontal & vertical strokes are 100% uniform
+    val wordmarkHeight = wordmarkWidth * (38f / 460f)
+
     Column(
         modifier = semanticsModifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -63,19 +66,19 @@ fun FgStudioVectorLogo(
             scanGlowProgress = scanGlowProgress,
         )
 
-        Spacer(modifier = Modifier.height(emblemSize * 0.16f))
+        Spacer(modifier = Modifier.height(emblemSize * 0.14f))
 
         FgStudioWordmark(
-            width = emblemSize * 2.55f,
-            height = emblemSize * 0.25f,
+            width = wordmarkWidth,
+            height = wordmarkHeight,
             scanGlowProgress = scanGlowProgress,
         )
 
         if (showSubtitle) {
-            Spacer(modifier = Modifier.height(emblemSize * 0.08f))
+            Spacer(modifier = Modifier.height(emblemSize * 0.085f))
             FgStudioSubtitleRow(
-                totalWidth = emblemSize * 2.65f,
-                fontSize = (emblemSize.value * 0.085f).coerceIn(8f, 13f).sp,
+                totalWidth = wordmarkWidth,
+                fontSize = (emblemSize.value * 0.072f).coerceIn(7.5f, 11.5f).sp,
             )
         }
     }
@@ -88,7 +91,7 @@ fun FgMonogramEmblem(
     scanGlowProgress: Float = -1f,
 ) {
     Box(modifier = modifier.size(size)) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.matchParentSize()) {
             val w = this.size.width
             val h = this.size.height
             fun x(u: Float) = (u / 100f) * w
@@ -96,64 +99,60 @@ fun FgMonogramEmblem(
 
             val brandGradient = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF1E6DFF),
-                    Color(0xFF15AEFF),
-                    Color(0xFF00F0E0),
+                    Color(0xFF1E70FF),
+                    Color(0xFF11A8FF),
+                    Color(0xFF00EFE0),
                 ),
-                start = Offset(x(10f), y(28f)),
-                end = Offset(x(88f), y(90f)),
+                start = Offset(x(10f), y(24f)),
+                end = Offset(x(88f), y(86f)),
             )
 
-            // Piece 1: Outer C/G cap & left curve flowing smoothly into F's vertical stem + upper & middle arms
+            // Piece 1: True circular outer C arc flowing seamlessly into F's vertical stem + arms
+            // Outer circle spans x=[8, 92] and y=[8, 92] (84x84 true 1:1 round silhouette).
             val mainFGPath = Path().apply {
                 // Start at top-right slanted cut of outer cap
-                moveTo(x(77f), y(8f))
-                lineTo(x(45f), y(8f))
-                // Outer top-left curve down to left wall
-                cubicTo(x(22f), y(8f), x(13f), y(21f), x(13f), y(43f))
-                lineTo(x(13f), y(57f))
-                // Outer bottom-left curve down to flat bottom meeting F stem
-                cubicTo(x(13f), y(78f), x(23f), y(91f), x(44f), y(91f))
-                lineTo(x(45.5f), y(91f))
-                // Up right wall of F stem to middle arm bottom
-                lineTo(x(45.5f), y(60.5f))
-                lineTo(x(54.5f), y(60.5f))
-                // Slanted cut of F middle arm (/)
-                lineTo(x(62f), y(48.5f))
-                lineTo(x(45.5f), y(48.5f))
-                // Up to F upper arm bottom
-                lineTo(x(45.5f), y(40.5f))
-                lineTo(x(65f), y(40.5f))
-                // Slanted cut of F upper arm (/)
-                lineTo(x(72.5f), y(28.5f))
-                lineTo(x(47f), y(28.5f))
-                // Smooth inner curve from F upper arm into F vertical stem left wall
-                cubicTo(x(37f), y(28.5f), x(33.5f), y(33.5f), x(33.5f), y(43f))
-                lineTo(x(33.5f), y(75.5f))
-                // Inner U-turn at bottom-left inside the C hollow
-                cubicTo(x(28.5f), y(75.5f), x(25f), y(69f), x(25f), y(57f))
-                lineTo(x(25f), y(43f))
-                // Inner top-left curve back to top cap
-                cubicTo(x(25f), y(27f), x(32f), y(20f), x(46f), y(20f))
-                lineTo(x(69.5f), y(20f))
-                // Slanted cut back to start
+                moveTo(x(86f), y(8f))
+                lineTo(x(50f), y(8f))
+                // True circular top-left outer arc down to left tangent x=8
+                cubicTo(x(23.5f), y(8f), x(8f), y(23.5f), x(8f), y(50f))
+                // True circular bottom-left outer arc to flat bottom meeting F stem
+                cubicTo(x(8f), y(76.5f), x(23.5f), y(92f), x(43.5f), y(92f))
+                // Crisp vertical right wall of F stem up to underside of middle arm
+                lineTo(x(43.5f), y(60.5f))
+                lineTo(x(51f), y(60.5f))
+                // Slanted / right tip of F middle arm
+                lineTo(x(59.5f), y(48.5f))
+                // Top of F middle arm back to sharp 90° junction with F stem
+                lineTo(x(43.5f), y(48.5f))
+                lineTo(x(43.5f), y(41f))
+                // Underside of F upper arm out to slanted / tip
+                lineTo(x(64.5f), y(41f))
+                lineTo(x(73f), y(29f))
+                lineTo(x(49f), y(29f))
+                // Smooth inner curve connecting F upper arm to F vertical stem left wall (x=30.5)
+                cubicTo(x(37f), y(29f), x(30.5f), y(34.5f), x(30.5f), y(46.5f))
+                // Straight down F left stem wall until intersecting concentric inner C arc
+                lineTo(x(30.5f), y(77f))
+                // Concentric inner C arc sweeping up around left inner wall x=20.5 back to top cap
+                cubicTo(x(24f), y(71f), x(20.5f), y(62f), x(20.5f), y(50f))
+                cubicTo(x(20.5f), y(31f), x(31f), y(20.5f), x(50f), y(20.5f))
+                lineTo(x(77.5f), y(20.5f))
                 close()
             }
 
-            // Piece 2: Independent lower-right G hook separated by clean uniform gaps
+            // Piece 2: Lower-right G hook matching circular outer envelope (x=92, y=92) with sharp 90° corner
             val gHookPath = Path().apply {
-                // Start at top-left slanted bevel of G's crossbar
-                moveTo(x(70f), y(48.5f))
-                lineTo(x(87f), y(48.5f))
-                lineTo(x(87f), y(58f))
-                // Outer bottom-right sweep of G
-                cubicTo(x(87f), y(78f), x(77f), y(91f), x(55.5f), y(91f))
-                lineTo(x(52.5f), y(91f))
-                lineTo(x(52.5f), y(79f))
-                lineTo(x(55.5f), y(79f))
-                // Inner bottom-right curve up to underside of G crossbar
-                cubicTo(x(69f), y(79f), x(75f), y(72f), x(75f), y(60.5f))
-                lineTo(x(62.5f), y(60.5f))
+                moveTo(x(69.5f), y(48.5f))
+                lineTo(x(92f), y(48.5f))
+                lineTo(x(92f), y(52f))
+                // Circular outer bottom-right arc to flat bottom at x=51.5
+                cubicTo(x(92f), y(77.5f), x(77f), y(92f), x(55f), y(92f))
+                lineTo(x(51.5f), y(92f))
+                lineTo(x(51.5f), y(79.5f))
+                lineTo(x(55f), y(79.5f))
+                // Concentric inner bottom-right curve up to sharp corner under G's crossbar
+                cubicTo(x(70.5f), y(79.5f), x(79f), y(71.5f), x(79f), y(60.5f))
+                lineTo(x(61f), y(60.5f))
                 close()
             }
 
@@ -186,119 +185,110 @@ private fun FgStudioWordmark(
     Canvas(modifier = Modifier.width(width).height(height)) {
         val totalW = this.size.width
         val totalH = this.size.height
-        // Virtual coordinate box: 420 x 44
-        val sx = totalW / 420f
-        val sy = totalH / 44f
-        val sw = 5.4f * sx
+        // Isotropic virtual coordinate box: 460 x 38 (uniform stroke thickness = 6.5)
+        val sx = totalW / 460f
+        val sy = totalH / 38f
+        val sw = 6.5f * sx
 
         val fgBrush = Brush.horizontalGradient(
-            colors = listOf(Color(0xFF1D74FF), Color(0xFF14C2FF)),
+            colors = listOf(Color(0xFF1D74FF), Color(0xFF11BEFF)),
             startX = 0f,
-            endX = 110f * sx,
+            endX = 112f * sx,
         )
         val studioColor = Color(0xFFF3F6FA)
 
-        val fgStroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val studioStroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val flatStroke = Stroke(
+            width = sw,
+            cap = StrokeCap.Butt,
+            join = StrokeJoin.Miter,
+            miter = 8f,
+        )
 
-        // "F" in [10..42]
-        val fPath = Path().apply {
-            moveTo(10f * sx, 38f * sy)
-            lineTo(10f * sx, 7f * sy)
-            lineTo(42f * sx, 7f * sy)
-            moveTo(10f * sx, 22f * sy)
-            lineTo(36f * sx, 22f * sy)
-        }
-        drawPath(fPath, brush = fgBrush, style = fgStroke)
+        // "F" in [0..40]: crisp 90-degree geometric filled bars
+        val fBarW = 6.5f * sx
+        val fBarH = 6.5f * sy
+        drawRect(fgBrush, topLeft = Offset(0f, 4f * sy), size = Size(fBarW, 30f * sy))
+        drawRect(fgBrush, topLeft = Offset(0f, 4f * sy), size = Size(40f * sx, fBarH))
+        drawRect(fgBrush, topLeft = Offset(0f, 16.5f * sy), size = Size(34f * sx, fBarH))
 
-        // "G" in [58..96] (wide futuristic rounded-rect G with flat top & inner crossbar)
+        // "G" in [58..105]: wide squircle with flat top bar, crisp outer top-right gap, sharp crossbar corner
         val gPath = Path().apply {
-            moveTo(95f * sx, 11f * sy)
-            lineTo(90f * sx, 7f * sy)
-            lineTo(68f * sx, 7f * sy)
-            cubicTo(60f * sx, 7f * sy, 58f * sx, 11f * sy, 58f * sx, 18f * sy)
-            lineTo(58f * sx, 27f * sy)
-            cubicTo(58f * sx, 34f * sy, 60f * sx, 38f * sy, 68f * sx, 38f * sy)
-            lineTo(86f * sx, 38f * sy)
-            cubicTo(94f * sx, 38f * sy, 96f * sx, 34f * sy, 96f * sx, 27f * sy)
-            lineTo(96f * sx, 22f * sy)
-            lineTo(78f * sx, 22f * sy)
+            moveTo(104.5f * sx, 7.2f * sy)
+            lineTo(72f * sx, 7.2f * sy)
+            cubicTo(62.5f * sx, 7.2f * sy, 61.3f * sx, 10.2f * sy, 61.3f * sx, 17f * sy)
+            lineTo(61.3f * sx, 21f * sy)
+            cubicTo(61.3f * sx, 27.8f * sy, 62.5f * sx, 30.8f * sy, 72f * sx, 30.8f * sy)
+            lineTo(94f * sx, 30.8f * sy)
+            cubicTo(102.5f * sx, 30.8f * sy, 103.7f * sx, 27.8f * sy, 103.7f * sx, 21f * sy)
+            lineTo(103.7f * sx, 19.2f * sy)
+            lineTo(83f * sx, 19.2f * sy)
         }
-        drawPath(gPath, brush = fgBrush, style = fgStroke)
+        drawPath(gPath, brush = fgBrush, style = flatStroke)
 
-        // "S" in [132..168]
+        // "S" in [138..184]: wide flat-ended extended geometric S
         val sPath = Path().apply {
-            moveTo(166f * sx, 10f * sy)
-            cubicTo(164f * sx, 7f * sy, 160f * sx, 7f * sy, 152f * sx, 7f * sy)
-            lineTo(142f * sx, 7f * sy)
-            cubicTo(135f * sx, 7f * sy, 132f * sx, 10f * sy, 132f * sx, 14.5f * sy)
-            cubicTo(132f * sx, 19.5f * sy, 135f * sx, 22f * sy, 142f * sx, 22f * sy)
-            lineTo(158f * sx, 22f * sy)
-            cubicTo(165f * sx, 22f * sy, 168f * sx, 25f * sy, 168f * sx, 30f * sy)
-            cubicTo(168f * sx, 35f * sy, 165f * sx, 38f * sy, 158f * sx, 38f * sy)
-            lineTo(142f * sx, 38f * sy)
-            cubicTo(136f * sx, 38f * sy, 133f * sx, 37f * sy, 131f * sx, 34.5f * sy)
+            moveTo(183f * sx, 7.2f * sy)
+            lineTo(150f * sx, 7.2f * sy)
+            cubicTo(142.2f * sx, 7.2f * sy, 141.3f * sx, 9.6f * sy, 141.3f * sx, 13.1f * sy)
+            cubicTo(141.3f * sx, 16.6f * sy, 142.2f * sx, 19f * sy, 150f * sx, 19f * sy)
+            lineTo(172f * sx, 19f * sy)
+            cubicTo(179.8f * sx, 19f * sy, 180.7f * sx, 21.4f * sy, 180.7f * sx, 24.9f * sy)
+            cubicTo(180.7f * sx, 28.4f * sy, 179.8f * sx, 30.8f * sy, 172f * sx, 30.8f * sy)
+            lineTo(138.5f * sx, 30.8f * sy)
         }
-        drawPath(sPath, color = studioColor, style = studioStroke)
+        drawPath(sPath, color = studioColor, style = flatStroke)
 
-        // "T" in [186..224]
-        val tPath = Path().apply {
-            moveTo(186f * sx, 7f * sy)
-            lineTo(224f * sx, 7f * sy)
-            moveTo(205f * sx, 7f * sy)
-            lineTo(205f * sx, 38f * sy)
-        }
-        drawPath(tPath, color = studioColor, style = studioStroke)
+        // "T" in [199..246]: crisp 90-degree geometric filled bars
+        drawRect(studioColor, topLeft = Offset(199f * sx, 4f * sy), size = Size(47f * sx, fBarH))
+        drawRect(studioColor, topLeft = Offset(219.2f * sx, 4f * sy), size = Size(fBarW, 30f * sy))
 
-        // "U" in [242..278]
+        // "U" in [263..309]: vertical flat top ends + squircle bottom
         val uPath = Path().apply {
-            moveTo(242f * sx, 7f * sy)
-            lineTo(242f * sx, 27f * sy)
-            cubicTo(242f * sx, 35f * sy, 246f * sx, 38f * sy, 254f * sx, 38f * sy)
-            lineTo(266f * sx, 38f * sy)
-            cubicTo(274f * sx, 38f * sy, 278f * sx, 35f * sy, 278f * sx, 27f * sy)
-            lineTo(278f * sx, 7f * sy)
+            moveTo(266.3f * sx, 4f * sy)
+            lineTo(266.3f * sx, 21f * sy)
+            cubicTo(266.3f * sx, 27.8f * sy, 267.8f * sx, 30.8f * sy, 277f * sx, 30.8f * sy)
+            lineTo(295f * sx, 30.8f * sy)
+            cubicTo(304.2f * sx, 30.8f * sy, 305.7f * sx, 27.8f * sy, 305.7f * sx, 21f * sy)
+            lineTo(305.7f * sx, 4f * sy)
         }
-        drawPath(uPath, color = studioColor, style = studioStroke)
+        drawPath(uPath, color = studioColor, style = flatStroke)
 
-        // "D" in [298..334]
+        // "D" in [328..374]: sharp 90-degree left corners + squircle right curve
         val dPath = Path().apply {
-            moveTo(298f * sx, 38f * sy)
-            lineTo(298f * sx, 7f * sy)
-            lineTo(318f * sx, 7f * sy)
-            cubicTo(329f * sx, 7f * sy, 334f * sx, 12f * sy, 334f * sx, 22.5f * sy)
-            cubicTo(334f * sx, 33f * sy, 329f * sx, 38f * sy, 318f * sx, 38f * sy)
+            moveTo(331.3f * sx, 7.2f * sy)
+            lineTo(359.5f * sx, 7.2f * sy)
+            cubicTo(369.2f * sx, 7.2f * sy, 370.7f * sx, 10.6f * sy, 370.7f * sx, 19f * sy)
+            cubicTo(370.7f * sx, 27.4f * sy, 369.2f * sx, 30.8f * sy, 359.5f * sx, 30.8f * sy)
+            lineTo(331.3f * sx, 30.8f * sy)
             close()
         }
-        drawPath(dPath, color = studioColor, style = studioStroke)
+        drawPath(dPath, color = studioColor, style = flatStroke)
 
-        // "I" in [354]
-        val iPath = Path().apply {
-            moveTo(354f * sx, 7f * sy)
-            lineTo(354f * sx, 38f * sy)
-        }
-        drawPath(iPath, color = studioColor, style = studioStroke)
+        // "I" in [393..399.6]: crisp 90-degree geometric filled bar
+        drawRect(studioColor, topLeft = Offset(393f * sx, 4f * sy), size = Size(fBarW, 30f * sy))
 
-        // "O" in [374..410]
+        // "O" in [415..460]: symmetric wide squircle ring matching G/U/D
         val oPath = Path().apply {
-            moveTo(386f * sx, 7f * sy)
-            lineTo(398f * sx, 7f * sy)
-            cubicTo(407f * sx, 7f * sy, 410f * sx, 11f * sy, 410f * sx, 18f * sy)
-            lineTo(410f * sx, 27f * sy)
-            cubicTo(410f * sx, 34f * sy, 407f * sx, 38f * sy, 398f * sx, 38f * sy)
-            lineTo(386f * sx, 38f * sy)
-            cubicTo(377f * sx, 38f * sy, 374f * sx, 34f * sy, 374f * sx, 27f * sy)
-            lineTo(374f * sx, 18f * sy)
-            cubicTo(374f * sx, 11f * sy, 377f * sx, 7f * sy, 386f * sx, 7f * sy)
+            moveTo(428f * sx, 7.2f * sy)
+            lineTo(446f * sx, 7.2f * sy)
+            cubicTo(455.2f * sx, 7.2f * sy, 456.7f * sx, 10.4f * sy, 456.7f * sx, 17f * sy)
+            lineTo(456.7f * sx, 21f * sy)
+            cubicTo(456.7f * sx, 27.6f * sy, 455.2f * sx, 30.8f * sy, 446f * sx, 30.8f * sy)
+            lineTo(428f * sx, 30.8f * sy)
+            cubicTo(418.8f * sx, 30.8f * sy, 417.3f * sx, 27.6f * sy, 417.3f * sx, 21f * sy)
+            lineTo(417.3f * sx, 17f * sy)
+            cubicTo(417.3f * sx, 10.4f * sy, 418.8f * sx, 7.2f * sy, 428f * sx, 7.2f * sy)
             close()
         }
-        drawPath(oPath, color = studioColor, style = studioStroke)
+        drawPath(oPath, color = studioColor, style = flatStroke)
 
         if (scanGlowProgress in 0.65f..1f) {
-            val shimmerAlpha = (1f - (scanGlowProgress - 0.65f) / 0.35f).coerceIn(0f, 1f) * 0.45f
-            val glowStroke = Stroke(width = sw * 1.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            drawPath(fPath, color = Color(0xFF7AF7FF).copy(alpha = shimmerAlpha), style = glowStroke)
-            drawPath(gPath, color = Color(0xFF7AF7FF).copy(alpha = shimmerAlpha), style = glowStroke)
+            val shimmerAlpha = (1f - (scanGlowProgress - 0.65f) / 0.35f).coerceIn(0f, 1f) * 0.40f
+            val shimmerColor = Color(0xFF7AF7FF).copy(alpha = shimmerAlpha)
+            drawRect(shimmerColor, topLeft = Offset(0f, 4f * sy), size = Size(fBarW, 30f * sy))
+            drawRect(shimmerColor, topLeft = Offset(0f, 4f * sy), size = Size(40f * sx, fBarH))
+            drawRect(shimmerColor, topLeft = Offset(0f, 16.5f * sy), size = Size(34f * sx, fBarH))
+            drawPath(gPath, color = shimmerColor, style = flatStroke)
         }
     }
 }
@@ -320,21 +310,21 @@ private fun FgStudioSubtitleRow(
         ) {
             drawLine(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(Color.Transparent, Color(0xFF6B8199)),
+                    colors = listOf(Color(0x336B8199), Color(0xFF7A8FA6)),
                 ),
                 start = Offset(0f, center.y),
                 end = Offset(size.width, center.y),
-                strokeWidth = 1.dp.toPx(),
+                strokeWidth = 0.9.dp.toPx(),
             )
         }
 
         Text(
             text = "FUTURE GENERATION STUDIO",
-            color = Color(0xFFB5C5D6),
+            color = Color(0xFFAEC0D4),
             fontSize = fontSize,
             fontWeight = FontWeight.Medium,
             fontFamily = FontFamily.SansSerif,
-            letterSpacing = 2.4.sp,
+            letterSpacing = 2.1.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
@@ -346,11 +336,11 @@ private fun FgStudioSubtitleRow(
         ) {
             drawLine(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF6B8199), Color.Transparent),
+                    colors = listOf(Color(0xFF7A8FA6), Color(0x336B8199)),
                 ),
                 start = Offset(0f, center.y),
                 end = Offset(size.width, center.y),
-                strokeWidth = 1.dp.toPx(),
+                strokeWidth = 0.9.dp.toPx(),
             )
         }
     }
