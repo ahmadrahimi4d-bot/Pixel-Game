@@ -6,13 +6,10 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,8 +44,8 @@ import com.example.ui.theme.BorderCopper
 import com.example.ui.theme.CopperBright
 import com.example.ui.theme.CyanBright
 import com.example.ui.theme.CyanEnergy
-import com.example.ui.theme.IvoryMuted
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -58,12 +55,11 @@ import kotlinx.coroutines.launch
  * - Seamless deep Obsidian-Navy full-bleed backdrop (#030916 -> #02060E)
  * - Subtle telemetry dot-matrix grid + center CyanEnergy radial bloom
  * - 4 chamfered weathered-copper corner brackets inside safe insets
- * - Recreated background-free vector FG Studio emblem & wordmark + cyan scanline sweep
- * - Responsive bottom progress line & skip-on-tap interaction
+ * - Official transparent FG Studio emblem, wordmark & tagline with 3 cyan scanline sweeps
+ * - Fixed 4-second non-skippable boot sequence with responsive bottom progress line
  */
 @Composable
 fun StudioSplashScreen(
-    onSkip: () -> Unit,
     modifier: Modifier = Modifier,
     previewProgress: Float? = null,
 ) {
@@ -85,10 +81,17 @@ fun StudioSplashScreen(
                 logoScaleAnim.animateTo(1f, tween(durationMillis = 720, delayMillis = 120, easing = FastOutSlowInEasing))
             }
             launch {
-                scanAnim.animateTo(1.15f, tween(durationMillis = 1_350, delayMillis = 420, easing = FastOutSlowInEasing))
+                delay(280L)
+                repeat(3) { index ->
+                    scanAnim.snapTo(0f)
+                    scanAnim.animateTo(1.12f, tween(durationMillis = 1_120, easing = FastOutSlowInEasing))
+                    if (index < 2) {
+                        delay(120L)
+                    }
+                }
             }
             launch {
-                bootProgressAnim.animateTo(1f, tween(durationMillis = 2_900, easing = LinearEasing))
+                bootProgressAnim.animateTo(1f, tween(durationMillis = 3_900, easing = LinearEasing))
             }
         }
     }
@@ -98,8 +101,6 @@ fun StudioSplashScreen(
     val logoScale = previewProgress?.let { 0.94f + 0.06f * it.coerceIn(0f, 1f) } ?: logoScaleAnim.value
     val scanPos = previewProgress ?: scanAnim.value
     val bootProgress = previewProgress?.coerceIn(0f, 1f) ?: bootProgressAnim.value
-
-    val interactionSource = remember { MutableInteractionSource() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -112,22 +113,11 @@ fun StudioSplashScreen(
                         Color(0xFF01050C),
                     ),
                 ),
-            ),
+            )
+            .testTag("studio_splash_box"),
     ) {
         val uiScale = (maxHeight / 380.dp).coerceIn(0.84f, 1.38f)
         val emblemSize = (104f * uiScale).dp
-
-        // Full-screen tap-to-skip target kept as a sibling behind UI so child semantics & testTags stay accessible
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onSkip,
-                )
-                .testTag("studio_splash_box"),
-        )
 
         // 1. Subtle telemetry dot matrix + central radial cyan pulse bloom
         TelemetryBackdropLayer(
@@ -290,17 +280,6 @@ fun StudioSplashScreen(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(1.dp))
-
-                Text(
-                    text = stringResource(R.string.splash_tap_to_skip),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = (10.5f * uiScale.coerceAtMost(1.12f)).sp,
-                    ),
-                    color = IvoryMuted.copy(alpha = 0.58f),
-                    modifier = Modifier.testTag("studio_splash_skip_hint"),
-                )
             }
         }
     }

@@ -476,13 +476,10 @@ class ExampleRobolectricTest {
 
   @Test
   @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
-  fun `redesigned studio splash screen renders vector logo, telemetry progress, and triggers skip on tap`() {
-    var skipped = false
-
+  fun `redesigned studio splash screen renders official logo and telemetry progress without skip hint`() {
     composeRule.setContent {
       PixelGameTheme {
         StudioSplashScreen(
-          onSkip = { skipped = true },
           previewProgress = 0.7f,
         )
       }
@@ -492,11 +489,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("studio_splash_box").assertIsDisplayed()
     composeRule.onNodeWithTag("studio_splash_logo").assertIsDisplayed()
     composeRule.onNodeWithTag("studio_splash_progress").assertIsDisplayed()
-    composeRule.onNodeWithTag("studio_splash_skip_hint").assertIsDisplayed()
+    composeRule.onNodeWithTag("studio_splash_skip_hint").assertDoesNotExist()
     composeRule.onNodeWithText("در حال راه‌اندازی هسته‌ی پالس خاموش...").assertIsDisplayed()
-
-    composeRule.onNodeWithTag("studio_splash_box").performClick()
-    composeRule.waitForIdle()
-    assertTrue(skipped)
+    composeRule.onNodeWithText("برای عبور لمس کنید").assertDoesNotExist()
   }
 }

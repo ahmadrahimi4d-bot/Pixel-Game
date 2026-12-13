@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
 
             var showSplash by remember { mutableStateOf(true) }
             LaunchedEffect(Unit) {
-                delay(3_000L)
+                delay(4_000L)
                 showSplash = false
             }
 
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
                     label = "splash_transition",
                 ) { splashing ->
                     if (splashing) {
-                        StudioSplashScreen(onSkip = { showSplash = false })
+                        StudioSplashScreen()
                     } else {
                         AppContent(
                             uiState = uiState,
