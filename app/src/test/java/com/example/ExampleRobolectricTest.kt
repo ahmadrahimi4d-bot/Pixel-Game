@@ -16,6 +16,7 @@ import com.example.data.PlayerProfileDoc
 import com.example.ui.CharacterBackpackHubScreen
 import com.example.ui.CharacterHubTab
 import com.example.ui.GameHudScreen
+import com.example.ui.MainMenuScreen
 import com.example.ui.StudioSplashScreen
 import com.example.ui.theme.PixelGameTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -492,5 +493,103 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("studio_splash_skip_hint").assertDoesNotExist()
     composeRule.onNodeWithText("در حال راه‌اندازی هسته‌ی پالس خاموش...").assertIsDisplayed()
     composeRule.onNodeWithText("برای عبور لمس کنید").assertDoesNotExist()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `redesigned main menu shows fresh adventure state without caps or chapter spoiler`() {
+    val freshProfile = PlayerProfileDoc(
+      id = GameRepository.LOCAL_USER_ID,
+      userId = GameRepository.LOCAL_USER_ID,
+      displayName = "پیکسل",
+      level = 1L,
+      xp = 0L,
+      prologueSeen = false,
+      unlockedLogs = emptyList(),
+      repairedPortals = listOf("FOREST"),
+    )
+
+    composeRule.setContent {
+      PixelGameTheme {
+        MainMenuScreen(
+          profile = freshProfile,
+          settings = GameUiSettings(),
+          onContinueExploration = {},
+          onUpdateSettings = {},
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("menu_studio_logo").assertIsDisplayed()
+    composeRule.onNodeWithTag("menu_explorer_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("menu_command_panel").assertIsDisplayed()
+    composeRule.onNodeWithTag("menu_game_title").assertTextEquals("پیکسل: پالسِ خاموش")
+    composeRule.onNodeWithText("آغاز ماجراجویی").assertIsDisplayed()
+    composeRule.onNodeWithText("سطح ۱").assertIsDisplayed()
+    composeRule.onNodeWithText("۰٪").assertIsDisplayed()
+    composeRule.onNodeWithText("۰ لوح کشف‌شده").assertIsDisplayed()
+    composeRule.onNodeWithText("اقلیم کشف‌شده: ۱").assertIsDisplayed()
+    composeRule.onNodeWithText("ذخیره‌ی محلی فعال").assertIsDisplayed()
+
+    // No chapter spoiler and no hard caps (/ 100 or از ۵ or از ۶)
+    composeRule.onNodeWithText("فصل ۱ • جنگل انبوه").assertDoesNotExist()
+    composeRule.onNodeWithText("فصل اول • جنگل انبوه").assertDoesNotExist()
+    composeRule.onNodeWithText("سطح ۱ / ۱۰۰").assertDoesNotExist()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `redesigned main menu shows continuing explorer stats and routes to subpages`() {
+    var continueClicked = false
+    val veteranProfile = PlayerProfileDoc(
+      id = GameRepository.LOCAL_USER_ID,
+      userId = GameRepository.LOCAL_USER_ID,
+      displayName = "پیکسل",
+      level = 5L,
+      xp = 120L,
+      prologueSeen = true,
+      unlockedLogs = listOf("log_1", "log_2"),
+      repairedPortals = listOf("FOREST"),
+    )
+
+    composeRule.setContent {
+      PixelGameTheme {
+        MainMenuScreen(
+          profile = veteranProfile,
+          settings = GameUiSettings(),
+          onContinueExploration = { continueClicked = true },
+          onUpdateSettings = {},
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("ادامه‌ی کاوش").assertIsDisplayed()
+    composeRule.onNodeWithText("سطح ۵").assertIsDisplayed()
+    composeRule.onNodeWithText("۴۸٪").assertIsDisplayed()
+    composeRule.onNodeWithText("۲ لوح کشف‌شده").assertIsDisplayed()
+    composeRule.onNodeWithText("اقلیم کشف‌شده: ۱").assertIsDisplayed()
+
+    // Open Explorer Notebook & close
+    composeRule.onNodeWithTag("menu_codex_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("fullscreen_explorer_notebook_page").assertIsDisplayed()
+    composeRule.onNodeWithTag("close_menu_codex_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("fullscreen_explorer_notebook_page").assertDoesNotExist()
+
+    // Open Settings & close
+    composeRule.onNodeWithTag("menu_settings_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("fullscreen_settings_page").assertIsDisplayed()
+    composeRule.onNodeWithTag("close_settings_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("fullscreen_settings_page").assertDoesNotExist()
+
+    // Trigger Continue Exploration
+    composeRule.onNodeWithTag("menu_continue_button").performClick()
+    composeRule.waitForIdle()
+    assertTrue(continueClicked)
   }
 }

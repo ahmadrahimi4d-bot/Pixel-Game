@@ -1,6 +1,19 @@
 <resources>
     <string name="app_name">پیکسل</string>
     <string name="menu_explorer_notebook">دفترچه کاوش</string>
+    <string name="menu_game_title">پیکسل: پالسِ خاموش</string>
+    <string name="menu_game_subtitle">بقا در جنگل سقوط، ساخت‌وساز و رمزگشایی از پالس باستان</string>
+    <string name="menu_start_adventure">آغاز ماجراجویی</string>
+    <string name="menu_continue_exploration">ادامه‌ی کاوش</string>
+    <string name="menu_settings">تنظیمات</string>
+    <string name="menu_explorer_name_fmt">کاوشگر: %1$s</string>
+    <string name="menu_level_fmt">سطح %1$s</string>
+    <string name="menu_xp_percent_fmt">%1$s٪</string>
+    <string name="menu_logs_discovered_fmt">%1$s لوح کشف‌شده</string>
+    <string name="menu_biomes_discovered_fmt">اقلیم کشف‌شده: %1$s</string>
+    <string name="menu_local_save_active">ذخیره‌ی محلی فعال</string>
+    <string name="menu_version_myket">نسخه‌ی ۱.۰ · مایکت</string>
+    <string name="menu_cd_pixel_character">کاراکتر پیکسل</string>
     <string name="hud_cd_settings">تنظیمات</string>
     <string name="hud_cd_vip">نشان کاربر ویژه</string>
     <string name="hud_cd_radar">نقشه راداری</string>
