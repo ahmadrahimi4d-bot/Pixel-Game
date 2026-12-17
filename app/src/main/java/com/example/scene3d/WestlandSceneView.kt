@@ -396,14 +396,13 @@ private class WestlandSceneHost(
         view.antiAliasing = View.AntiAliasing.FXAA
         view.dithering = View.Dithering.TEMPORAL
 
+        // Keep SSAO off on open terrain so emulator/mobile depth buffers never band horizontally
         view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
-            enabled = true
-            intensity = 0.45f
-            radius = 0.35f
+            enabled = false
         }
         view.bloomOptions = view.bloomOptions.apply {
             enabled = true
-            strength = 0.07f
+            strength = 0.045f
         }
         colorGrading = ColorGrading.Builder()
             .toneMapper(ToneMapper.ACES())
@@ -437,6 +436,14 @@ private class WestlandSceneHost(
         resourceLoader.loadResources(asset)
         asset.releaseSourceData()
         val entities = asset.entities
+        val rm = engine.renderableManager
+        for (entity in entities) {
+            val ri = rm.getInstance(entity)
+            if (ri != 0) {
+                rm.setCastShadows(ri, false)
+                rm.setReceiveShadows(ri, true)
+            }
+        }
         scene.addEntities(entities)
         sceneAssetEntities.add(entities)
         loadedAssets.add(asset)
@@ -503,13 +510,13 @@ private class WestlandSceneHost(
         val yAlpha = if (dt <= 0f) 1f else 1f - exp(-dt * 8f)
         targetY += (groundH - targetY) * yAlpha
 
-        // Westland Survival 3/4 isometric framing (~46 deg pitch, 45 deg azimuth, 35 deg tight FOV)
-        val lookY = targetY + 0.35f
-        val eyeX = targetX + 9.2f
-        val eyeY = lookY + 9.6f
-        val eyeZ = targetZ + 9.2f
+        // Westland Survival 3/4 isometric framing (~47 deg pitch, 45 deg azimuth, 38 deg FOV)
+        val lookY = targetY + 0.30f
+        val eyeX = targetX + 10.6f
+        val eyeY = lookY + 11.4f
+        val eyeZ = targetZ + 10.6f
 
-        camera.setProjection(35.0, viewAspect.toDouble(), 0.5, 140.0, Camera.Fov.VERTICAL)
+        camera.setProjection(38.0, viewAspect.toDouble(), 0.8, 140.0, Camera.Fov.VERTICAL)
         camera.lookAt(
             eyeX.toDouble(), eyeY.toDouble(), eyeZ.toDouble(),
             targetX.toDouble(), lookY.toDouble(), targetZ.toDouble(),
@@ -517,9 +524,9 @@ private class WestlandSceneHost(
         )
         FilamentMath.computeViewProjection(
             mVp, mProj, mView,
-            fovYDeg = 35f,
+            fovYDeg = 38f,
             aspect = viewAspect,
-            near = 0.5f,
+            near = 0.8f,
             far = 140f,
             eyeX = eyeX, eyeY = eyeY, eyeZ = eyeZ,
             targetX = targetX, targetY = lookY, targetZ = targetZ,
@@ -547,9 +554,9 @@ private class WestlandSceneHost(
             enabled = true
             distance = state.fogStartDistance
             density = state.fogDensity
-            maximumOpacity = 0.94f
-            height = 0.25f
-            heightFalloff = 0.42f
+            maximumOpacity = 0.72f
+            height = -2.2f
+            heightFalloff = 0.55f
             color = state.fogColor
             fogColorFromIbl = false
         }

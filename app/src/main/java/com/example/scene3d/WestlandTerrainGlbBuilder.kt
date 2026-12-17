@@ -25,43 +25,46 @@ object WestlandTerrainField {
 
     fun heightAt(x: Float, z: Float): Float {
         val r = hypot(x, z)
-        // Smooth radial ramp: flat near central clearing (r <= 6.5m), gentle undulations outward
-        val t = ((r - 6.0f) / 14.0f).coerceIn(0f, 1f)
+        // Smooth radial ramp: playable flat central clearing (r <= 4.5m), gentle rolling Westland hills outward
+        val t = ((r - 4.2f) / 11.5f).coerceIn(0f, 1f)
         val clearingFade = t * t * (3f - 2f * t)
 
-        val micro = (sin(x * 0.42f + 0.5f) * cos(z * 0.39f - 0.3f)) * 0.035f
-        val macro1 = sin(x * 0.13f + 0.4f) * cos(z * 0.11f - 0.6f) * 0.58f
-        val macro2 = cos((x * 0.08f - z * 0.09f) + 1.2f) * 0.42f
-        val outerRise = ((r - 22f).coerceAtLeast(0f) / 16f).let { u -> u * u * 1.15f }
+        val micro = (sin(x * 0.45f + 0.5f) * cos(z * 0.41f - 0.3f)) * 0.028f
+        val macro1 = sin(x * 0.16f + 0.3f) * cos(z * 0.14f - 0.5f) * 0.78f
+        val macro2 = cos((x * 0.10f - z * 0.11f) + 1.1f) * 0.48f
+        // Subtle dry creek hollow along East-South flank for organic landform contrast
+        val creekDist = kotlin.math.abs((x - 7.5f) * 0.72f + (z - 3.5f) * 0.69f)
+        val creekDip = -0.36f * exp(-(creekDist * creekDist) / (3.2f * 3.2f)) * clearingFade
+        val outerRise = ((r - 20f).coerceAtLeast(0f) / 16f).let { u -> u * u * 1.45f }
 
-        return micro * (0.4f + 0.6f * clearingFade) + (macro1 + macro2) * clearingFade + outerRise
+        return micro * (0.35f + 0.65f * clearingFade) + (macro1 + macro2) * clearingFade + creekDip + outerRise
     }
 
-    /** Distance from winding forest footpath running roughly SW-to-NE and NW-to-SE through center. */
-    fun pathFactorAt(x: Float, z: Float): Float {
-        val dCenter = hypot(x, z)
-        val clearing = exp(-(dCenter * dCenter) / (5.4f * 5.4f))
+    /** Natural compacted frontier campsite patch (~3.1m) and two winding forest footpaths. */
+    fun pathFactorAt(x: Float, z: Float, organicJitter: Float = 0f): Float {
+        val dCenter = hypot(x, z) + organicJitter * 0.75f
+        val clearing = exp(-(dCenter * dCenter) / (3.15f * 3.15f))
 
-        // Gently winding main trail
-        val trailCurveZ = sin(x * 0.14f) * 2.1f + cos(x * 0.06f) * 0.8f
-        val dTrail1 = kotlin.math.abs(z - trailCurveZ)
-        val trail1 = exp(-(dTrail1 * dTrail1) / (1.55f * 1.55f)) * exp(-(dCenter * dCenter) / (26f * 26f))
+        // Winding main Westland trail (SW <-> NE)
+        val trailCurveZ = sin(x * 0.18f + 0.25f) * 2.3f + cos(x * 0.08f) * 0.75f
+        val dTrail1 = kotlin.math.abs(z - trailCurveZ) + organicJitter * 0.42f
+        val trail1 = exp(-(dTrail1 * dTrail1) / (1.18f * 1.18f)) * exp(-(dCenter * dCenter) / (28f * 28f))
 
-        // Cross trail toward North-West & North-East
-        val trailCurveX = sin(z * 0.16f + 0.5f) * 1.8f
-        val dTrail2 = kotlin.math.abs(x - trailCurveX)
-        val trail2 = if (z < 4f) {
-            exp(-(dTrail2 * dTrail2) / (1.35f * 1.35f)) * exp(-(dCenter * dCenter) / (22f * 22f))
+        // Secondary trail branching NW <-> SE
+        val trailCurveX = sin(z * 0.20f + 0.6f) * 1.9f
+        val dTrail2 = kotlin.math.abs(x - trailCurveX) + organicJitter * 0.42f
+        val trail2 = if (z < 6.5f) {
+            exp(-(dTrail2 * dTrail2) / (1.05f * 1.05f)) * exp(-(dCenter * dCenter) / (24f * 24f))
         } else 0f
 
-        return max(clearing, max(trail1 * 0.85f, trail2 * 0.72f)).coerceIn(0f, 1f)
+        return max(clearing, max(trail1 * 0.92f, trail2 * 0.84f)).coerceIn(0f, 1f)
     }
 }
 
 /**
  * Generates clean, self-contained in-memory glTF 2.0 `.glb` buffers for:
- * 1) High-detail Westland-style forest terrain with seamless 512x512 PBR Albedo + Normal + Roughness
- *    maps plus macro per-vertex ground zone tinting (zero tiling artifacts).
+ * 1) Crisp Westland-style forest terrain with seamless 512x512 isotropic PBR Albedo + Normal +
+ *    Matte Roughness maps plus rich macro per-vertex meadow/trail zone tinting.
  * 2) Soft faceted ambient forest mote for floating pollen / moonlit fireflies.
  */
 object WestlandTerrainGlbBuilder {
@@ -72,7 +75,7 @@ object WestlandTerrainGlbBuilder {
         val indexCount = res * res * 6
         val half = WestlandTerrainField.WORLD_HALF_EXTENT
         val worldSpan = half * 2f
-        val uvScale = 10.0f // 7.6m per seamless 512x512 tile -> ~1.5cm texel sharpness
+        val uvScale = 22.0f // 3.45m per seamless 512x512 tile -> ~0.67cm crisp ground texel sharpness
 
         val positions = FloatArray(vertCount * 3)
         val normals = FloatArray(vertCount * 3)
@@ -141,37 +144,39 @@ object WestlandTerrainGlbBuilder {
                 uvs[u2] = fx * uvScale
                 uvs[u2 + 1] = fz * uvScale
 
-                // Macro vertex variation (linear space multiplier on baseColorTexture)
-                // Keeps central dirt clearing warm, trails organic, outer meadow lush mossy emerald
-                val macroNoise = fbm2d(wx * 0.14f + 11.3f, wz * 0.14f - 4.7f, octaves = 3)
-                val litterNoise = fbm2d(wx * 0.27f - 7.1f, wz * 0.27f + 9.2f, octaves = 2)
-                val pathBlend = WestlandTerrainField.pathFactorAt(wx, wz)
+                // Macro vertex variation (linear space multiplier on bright baseColorTexture)
+                // Vivid Westland meadow grass + mossy forest pockets + warm ochre dirt trails
+                val macroNoise = fbm2d(wx * 0.16f + 11.3f, wz * 0.16f - 4.7f, octaves = 3)
+                val edgeJitter = (fbm2d(wx * 0.45f - 3.1f, wz * 0.45f + 8.4f, octaves = 2) - 0.5f) * 1.4f
+                val litterNoise = fbm2d(wx * 0.29f - 7.1f, wz * 0.29f + 9.2f, octaves = 2)
+                val pathBlend = WestlandTerrainField.pathFactorAt(wx, wz, organicJitter = edgeJitter)
                 val rEdge = (hypot(wx, wz) / half).coerceIn(0f, 1f)
 
-                // Lush forest moss/grass base (linear color multipliers)
-                val mossR = lerp(0.56f, 0.72f, macroNoise)
-                val mossG = lerp(0.76f, 0.94f, macroNoise)
-                val mossB = lerp(0.48f, 0.62f, macroNoise)
+                // Lush sunlit forest grass & deep moss patches (bright linear multipliers)
+                val grassR = lerp(0.36f, 0.54f, macroNoise)
+                val grassG = lerp(0.64f, 0.88f, macroNoise)
+                val grassB = lerp(0.28f, 0.40f, macroNoise)
 
-                // Warm dry leaf/pine-needle patches mixed naturally in mid/outer regions
-                val leafMask = ((litterNoise - 0.54f) * 2.4f).coerceIn(0f, 1f) * (1f - pathBlend * 0.7f)
-                var cr = lerp(mossR, 0.86f, leafMask * 0.62f)
-                var cg = lerp(mossG, 0.74f, leafMask * 0.62f)
-                var cb = lerp(mossB, 0.52f, leafMask * 0.62f)
+                // Warm dry pine-needle / autumn-leaf patches scattered naturally on meadow floor
+                val leafMask = ((litterNoise - 0.56f) * 2.5f).coerceIn(0f, 1f) * (1f - pathBlend * 0.8f)
+                var cr = lerp(grassR, 0.78f, leafMask * 0.58f)
+                var cg = lerp(grassG, 0.64f, leafMask * 0.58f)
+                var cb = lerp(grassB, 0.34f, leafMask * 0.58f)
 
-                // Packed warm damp soil on clearing & winding Westland footpath
-                val soilR = lerp(0.98f, 1.12f, macroNoise)
-                val soilG = lerp(0.86f, 0.98f, macroNoise)
-                val soilB = lerp(0.68f, 0.80f, macroNoise)
-                cr = lerp(cr, soilR, pathBlend)
-                cg = lerp(cg, soilG, pathBlend)
-                cb = lerp(cb, soilB, pathBlend)
+                // Crisp natural transition into warm sun-baked Westland packed earth trails
+                val smoothPath = ((pathBlend - 0.18f) / 0.64f).coerceIn(0f, 1f).let { s -> s * s * (3f - 2f * s) }
+                val soilR = lerp(0.84f, 1.00f, macroNoise)
+                val soilG = lerp(0.64f, 0.82f, macroNoise)
+                val soilB = lerp(0.42f, 0.58f, macroNoise)
+                cr = lerp(cr, soilR, smoothPath)
+                cg = lerp(cg, soilG, smoothPath)
+                cb = lerp(cb, soilB, smoothPath)
 
-                // Gentle outer forest canopy shadow vignette toward the fog perimeter
-                val edgeShade = 1f - (rEdge * rEdge * 0.34f)
-                colors[t4] = (cr * edgeShade).coerceIn(0.22f, 1.0f)
-                colors[t4 + 1] = (cg * edgeShade).coerceIn(0.22f, 1.0f)
-                colors[t4 + 2] = (cb * edgeShade).coerceIn(0.22f, 1.0f)
+                // Subtle outer forest canopy shadow framing toward horizon mist
+                val edgeShade = 1f - (rEdge * rEdge * 0.28f)
+                colors[t4] = (cr * edgeShade).coerceIn(0.24f, 1.0f)
+                colors[t4 + 1] = (cg * edgeShade).coerceIn(0.24f, 1.0f)
+                colors[t4 + 2] = (cb * edgeShade).coerceIn(0.24f, 1.0f)
                 colors[t4 + 3] = 1.0f
 
                 vIdx++
@@ -356,81 +361,78 @@ object WestlandTerrainGlbBuilder {
         val mrPx = IntArray(count)
         val normalPx = IntArray(count)
 
-        // Precompute seamless soil/moss detail & micro-heightfield
+        // Precompute seamless isotropic earth/turf detail & micro-heightfield
         for (y in 0 until size) {
             val fy = y.toFloat() / size.toFloat()
             for (x in 0 until size) {
                 val fx = x.toFloat() / size.toFloat()
 
-                val nBroad = periodicFbm(fx, fy, baseFreq = 4, octaves = 4)
-                val nMedium = periodicFbm(fx + 0.37f, fy + 0.61f, baseFreq = 12, octaves = 3)
-                val nGrain = periodicValueNoise(fx * 48f, fy * 48f, 48)
-                val nFine = periodicValueNoise(fx * 96f + 13.7f, fy * 96f + 27.3f, 96)
+                val nBroad = periodicFbm(fx, fy, baseFreq = 5, octaves = 4)
+                val nMedium = periodicFbm(fx + 0.37f, fy + 0.61f, baseFreq = 14, octaves = 3)
+                val nClump = periodicFbm(fx + 0.19f, fy + 0.83f, baseFreq = 26, octaves = 2)
+                val nGrain = periodicValueNoise(fx * 56f, fy * 56f, 56)
+                val nFine = periodicValueNoise(fx * 112f + 13.7f, fy * 112f + 27.3f, 112)
 
-                // Grass blade & moss tuft directional micro-streaks
-                val tuft = periodicValueNoise(fx * 32f + sin(fy * 2f * PI.toFloat()) * 0.45f, fy * 64f, 32)
+                // Dual-scale isotropic pebbles & stones (creates unmistakable crisp surface grit)
+                val pebbleCoarse = periodicPebbleBump(fx, fy, grid = 12)
+                val pebbleFine = periodicPebbleBump(fx + 0.43f, fy + 0.29f, grid = 28)
+                val pebble = max(pebbleCoarse, pebbleFine * 0.72f)
 
-                // Seamless Worley pebble/clod bump
-                val pebble = periodicPebbleBump(fx, fy, grid = 14)
-
-                // Combine height for tangent-space normal map
-                val h = nBroad * 0.34f + nMedium * 0.24f + nGrain * 0.14f + nFine * 0.08f + tuft * 0.10f + pebble * 0.48f
+                // Combine height for crisp tangent-space normal map
+                val h = nBroad * 0.28f + nMedium * 0.24f + nClump * 0.16f + nGrain * 0.12f + nFine * 0.06f + pebble * 0.56f
                 val idx = y * size + x
                 heightBuf[idx] = h
 
-                // Base earth & mossy-grass palette (sRGB, rich organic contrast, modulated by vertex COLOR_0)
-                val soilMix = (nBroad * 0.65f + nMedium * 0.35f).coerceIn(0f, 1f)
-                val mossMask = ((tuft * 0.55f + nMedium * 0.45f - 0.36f) * 2.2f).coerceIn(0f, 1f)
-                val speckle = (nGrain - 0.5f) * 0.14f + (nFine - 0.5f) * 0.08f
+                // Bright neutral-warm detail base (0.58..0.94) so multiplying by COLOR_0 stays vibrant & crisp
+                val clodMix = (nBroad * 0.55f + nMedium * 0.45f).coerceIn(0f, 1f)
+                val turfSpeck = ((nClump - 0.44f) * 2.4f).coerceIn(0f, 1f)
+                val grit = (nGrain - 0.5f) * 0.20f + (nFine - 0.5f) * 0.12f
 
-                // Damp rich loam soil (#6E5D49 to #877259)
-                var r = lerp(0.41f, 0.54f, soilMix) + speckle
-                var g = lerp(0.36f, 0.47f, soilMix) + speckle * 0.9f
-                var b = lerp(0.27f, 0.35f, soilMix) + speckle * 0.7f
+                var r = lerp(0.68f, 0.88f, clodMix) + grit
+                var g = lerp(0.66f, 0.86f, clodMix) + grit
+                var b = lerp(0.60f, 0.78f, clodMix) + grit * 0.85f
 
-                // Blend mossy forest turf streaks (#4C5F3B to #627549)
-                val turfR = lerp(0.28f, 0.40f, nGrain)
-                val turfG = lerp(0.38f, 0.49f, tuft)
-                val turfB = lerp(0.21f, 0.29f, nMedium)
-                r = lerp(r, turfR, mossMask * 0.68f)
-                g = lerp(g, turfG, mossMask * 0.68f)
-                b = lerp(b, turfB, mossMask * 0.68f)
+                // Rich organic dark soil/moss pockets between clumps (adds depth without darkening whole map)
+                val pocket = (1f - turfSpeck) * (1f - clodMix * 0.65f)
+                r = lerp(r, 0.54f, pocket * 0.46f)
+                g = lerp(g, 0.56f, pocket * 0.42f)
+                b = lerp(b, 0.48f, pocket * 0.48f)
 
-                // Small river pebbles / grit stones catch slightly lighter cool-slate tint
-                if (pebble > 0.18f) {
-                    val pMix = ((pebble - 0.18f) / 0.55f).coerceIn(0f, 1f)
-                    r = lerp(r, 0.58f, pMix * 0.55f)
-                    g = lerp(g, 0.56f, pMix * 0.55f)
-                    b = lerp(b, 0.51f, pMix * 0.55f)
+                // Crisp river pebbles & grit stones (light warm limestone / slate accents)
+                if (pebble > 0.12f) {
+                    val pMix = ((pebble - 0.12f) / 0.55f).coerceIn(0f, 1f)
+                    r = lerp(r, 0.86f, pMix * 0.68f)
+                    g = lerp(g, 0.83f, pMix * 0.68f)
+                    b = lerp(b, 0.76f, pMix * 0.68f)
                 }
 
-                // Scattered tiny fallen ochre/copper forest leaves (approx ~4% micro specks)
-                val leafPulse = periodicValueNoise(fx * 28f + 5.1f, fy * 28f + 19.4f, 28)
-                val leafSpot = periodicValueNoise(fx * 72f + 11.2f, fy * 72f + 3.9f, 72)
-                if (leafPulse > 0.72f && leafSpot > 0.76f) {
-                    val lm = (((leafPulse - 0.72f) / 0.28f) * ((leafSpot - 0.76f) / 0.24f)).coerceIn(0f, 1f)
-                    r = lerp(r, 0.66f, lm * 0.75f)
-                    g = lerp(g, 0.42f, lm * 0.75f)
-                    b = lerp(b, 0.22f, lm * 0.75f)
+                // Scattered tiny fallen dry forest leaves & twigs
+                val leafPulse = periodicValueNoise(fx * 24f + 5.1f, fy * 24f + 19.4f, 24)
+                val leafSpot = periodicValueNoise(fx * 64f + 11.2f, fy * 64f + 3.9f, 64)
+                if (leafPulse > 0.68f && leafSpot > 0.72f) {
+                    val lm = (((leafPulse - 0.68f) / 0.32f) * ((leafSpot - 0.72f) / 0.28f)).coerceIn(0f, 1f)
+                    r = lerp(r, 0.90f, lm * 0.80f)
+                    g = lerp(g, 0.66f, lm * 0.80f)
+                    b = lerp(b, 0.42f, lm * 0.80f)
                 }
 
-                // Ambient micro-occlusion inside crevices
-                val microAo = (0.86f + h * 0.22f).coerceIn(0.76f, 1.06f)
+                // Subtle crevice micro-occlusion
+                val microAo = (0.82f + h * 0.26f).coerceIn(0.70f, 1.04f)
                 val ri = (r * microAo * 255f).toInt().coerceIn(0, 255)
                 val gi = (g * microAo * 255f).toInt().coerceIn(0, 255)
                 val bi = (b * microAo * 255f).toInt().coerceIn(0, 255)
                 albedoPx[idx] = (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
 
-                // Roughness in Green channel (glTF standard): damp earth & pebbles ~0.68, moss/turf ~0.92
-                val baseRough = lerp(0.72f, 0.94f, mossMask)
-                val pebbleSmooth = if (pebble > 0.20f) -0.14f * ((pebble - 0.20f) / 0.60f).coerceIn(0f, 1f) else 0f
-                val roughByte = ((baseRough + pebbleSmooth + (nFine - 0.5f) * 0.06f).coerceIn(0.48f, 0.98f) * 255f).toInt()
+                // Matte organic ground roughness (0.84..0.97) — zero metallic glare
+                val baseRough = lerp(0.86f, 0.97f, turfSpeck)
+                val pebbleSmooth = if (pebble > 0.16f) -0.10f * ((pebble - 0.16f) / 0.60f).coerceIn(0f, 1f) else 0f
+                val roughByte = ((baseRough + pebbleSmooth + (nFine - 0.5f) * 0.04f).coerceIn(0.72f, 0.99f) * 255f).toInt()
                 mrPx[idx] = (0xFF shl 24) or (0 shl 16) or (roughByte shl 8) or 0
             }
         }
 
         // Compute wrapped tangent-space normal map from heightBuf
-        val normalStrength = 4.6f
+        val normalStrength = 3.1f
         for (y in 0 until size) {
             val yUp = (y - 1 + size) % size
             val yDn = (y + 1) % size
