@@ -139,4 +139,6 @@
     <string name="prologue_cd_skip">رد کردن پیش‌درآمد</string>
     <string name="prologue_cd_prev">بازگشت به پرده‌ی قبلی</string>
     <string name="prologue_cd_next">رفتن به پرده‌ی بعدی</string>
+    <string name="prologue_cd_sound_on">قطع صدای پیش‌درآمد</string>
+    <string name="prologue_cd_sound_off">وصل صدای پیش‌درآمد</string>
 </resources>

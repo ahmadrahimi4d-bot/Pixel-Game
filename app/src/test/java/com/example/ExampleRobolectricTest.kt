@@ -605,12 +605,13 @@ class ExampleRobolectricTest {
       }
     }
     composeRule.waitForIdle()
-    composeRule.mainClock.advanceTimeBy(3800L)
+    composeRule.mainClock.advanceTimeBy(5100L)
     composeRule.waitForIdle()
 
     // Act 1 checks: RTL horizontal order (panel 0 right > panel 1 center > panel 2 left) and vertical stagger
     composeRule.onNodeWithTag("prologue_act_badge").assertIsDisplayed()
     composeRule.onNodeWithText("پرده ۱ از ۳ • مدار خاموش").assertIsDisplayed()
+    composeRule.onNodeWithTag("prologue_sound_button").assertIsDisplayed()
     composeRule.onNodeWithTag("prologue_skip_button").assertIsDisplayed()
     composeRule.onNodeWithTag("prologue_prev_button").assertDoesNotExist()
     composeRule.onNodeWithText("در سکوتِ بی‌انتهای فضا، مأموریتم فقط نقشه‌برداری از سیاره‌های گمشده بود؛").assertIsDisplayed()
@@ -624,7 +625,7 @@ class ExampleRobolectricTest {
     // Advance to Act 2 -> Previous button appears and Act 2 panels & caption load
     composeRule.onNodeWithTag("prologue_next_button").performClick()
     composeRule.waitForIdle()
-    composeRule.mainClock.advanceTimeBy(3800L)
+    composeRule.mainClock.advanceTimeBy(5100L)
     composeRule.waitForIdle()
     composeRule.onNodeWithText("پرده ۲ از ۳ • برخورد در جنگل انبوه").assertIsDisplayed()
     composeRule.onNodeWithTag("prologue_prev_button").assertIsDisplayed()
@@ -633,18 +634,18 @@ class ExampleRobolectricTest {
     // Step back to Act 1 via Previous button
     composeRule.onNodeWithTag("prologue_prev_button").performClick()
     composeRule.waitForIdle()
-    composeRule.mainClock.advanceTimeBy(3800L)
+    composeRule.mainClock.advanceTimeBy(5100L)
     composeRule.waitForIdle()
     composeRule.onNodeWithText("پرده ۱ از ۳ • مدار خاموش").assertIsDisplayed()
 
     // Advance to Act 2 -> Act 3 -> Complete via Enter Forest CTA
     composeRule.onNodeWithTag("prologue_next_button").performClick()
     composeRule.waitForIdle()
-    composeRule.mainClock.advanceTimeBy(3800L)
+    composeRule.mainClock.advanceTimeBy(5100L)
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("prologue_next_button").performClick()
     composeRule.waitForIdle()
-    composeRule.mainClock.advanceTimeBy(3800L)
+    composeRule.mainClock.advanceTimeBy(5100L)
     composeRule.waitForIdle()
     composeRule.onNodeWithText("پرده ۳ از ۳ • بیداری کنار رازِ باستان").assertIsDisplayed()
     composeRule.onNodeWithText("ورود به جنگل").assertIsDisplayed()

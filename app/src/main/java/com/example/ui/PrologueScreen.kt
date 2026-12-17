@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
@@ -42,6 +44,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.audio.PrologueSoundEngine
 import com.example.game.PrologueSlide
 import com.example.game.StoryCatalog
 import com.example.ui.components.ChamferedHudSurface
@@ -98,14 +102,22 @@ fun PrologueScreen(onComplete: () -> Unit) {
     val slides = StoryCatalog.prologueSlides
     var actIndex by remember { mutableIntStateOf(0) }
     val slide = slides[actIndex]
+    var soundEnabled by remember { mutableStateOf(true) }
 
     var revealedBeats by remember(actIndex) { mutableIntStateOf(1) }
     LaunchedEffect(actIndex) {
         revealedBeats = 1
-        delay(1750L)
-        revealedBeats = 2
-        delay(1750L)
-        revealedBeats = 3
+        PrologueSoundEngine.playBeatCue(actIndex, 0, soundEnabled)
+        delay(2400L)
+        if (revealedBeats < 2) {
+            revealedBeats = 2
+            PrologueSoundEngine.playBeatCue(actIndex, 1, soundEnabled)
+        }
+        delay(2400L)
+        if (revealedBeats < 3) {
+            revealedBeats = 3
+            PrologueSoundEngine.playBeatCue(actIndex, 2, soundEnabled)
+        }
     }
 
     val haptics = LocalHapticFeedback.current
@@ -150,6 +162,11 @@ fun PrologueScreen(onComplete: () -> Unit) {
                     actIndex = actIndex,
                     totalActs = slides.size,
                     slideTitle = slide.title,
+                    soundEnabled = soundEnabled,
+                    onToggleSound = {
+                        if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        soundEnabled = !soundEnabled
+                    },
                     onSkip = {
                         if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onComplete()
@@ -235,6 +252,8 @@ private fun PrologueTopBar(
     actIndex: Int,
     totalActs: Int,
     slideTitle: String,
+    soundEnabled: Boolean,
+    onToggleSound: () -> Unit,
     onSkip: () -> Unit,
 ) {
     Row(
@@ -290,37 +309,68 @@ private fun PrologueTopBar(
             }
         }
 
-        // Top-Left in RTL: Skip button (48.dp min touch target)
-        ChamferedHudSurface(
-            chamfer = 8.dp,
-            fillColor = Color(0xED131A22),
-            outerBorderColor = BorderCopper.copy(alpha = 0.72f),
-            innerPlateBorderColor = CopperBright.copy(alpha = 0.25f),
-            modifier = Modifier
-                .defaultMinSize(minWidth = 96.dp, minHeight = 48.dp)
-                .clip(ChamferedShape(8.dp))
-                .clickable(onClick = onSkip)
-                .testTag("prologue_skip_button"),
+        // Top-Left in RTL: Sound toggle + Skip button (48.dp min touch targets)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            ChamferedHudSurface(
+                chamfer = 8.dp,
+                fillColor = Color(0xED131A22),
+                outerBorderColor = if (soundEnabled) CyanEnergy.copy(alpha = 0.65f) else BorderCopper.copy(alpha = 0.55f),
+                innerPlateBorderColor = CopperBright.copy(alpha = 0.22f),
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(ChamferedShape(8.dp))
+                    .clickable(onClick = onToggleSound)
+                    .testTag("prologue_sound_button"),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.prologue_cd_skip),
-                    tint = CopperBright,
-                    modifier = Modifier.size(16.dp),
-                )
-                HudCleanText(
-                    text = stringResource(R.string.prologue_skip),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = HudIvory,
-                )
+                Box(
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                        contentDescription = stringResource(
+                            if (soundEnabled) R.string.prologue_cd_sound_on else R.string.prologue_cd_sound_off,
+                        ),
+                        tint = if (soundEnabled) CyanBright else CopperBright.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            ChamferedHudSurface(
+                chamfer = 8.dp,
+                fillColor = Color(0xED131A22),
+                outerBorderColor = BorderCopper.copy(alpha = 0.72f),
+                innerPlateBorderColor = CopperBright.copy(alpha = 0.25f),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 96.dp, minHeight = 48.dp)
+                    .clip(ChamferedShape(8.dp))
+                    .clickable(onClick = onSkip)
+                    .testTag("prologue_skip_button"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.prologue_cd_skip),
+                        tint = CopperBright,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    HudCleanText(
+                        text = stringResource(R.string.prologue_skip),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HudIvory,
+                    )
+                }
             }
         }
     }
