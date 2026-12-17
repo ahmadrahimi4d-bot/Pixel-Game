@@ -3,12 +3,7 @@ package com.example.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,9 +32,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -107,9 +102,9 @@ fun PrologueScreen(onComplete: () -> Unit) {
     var revealedBeats by remember(actIndex) { mutableIntStateOf(1) }
     LaunchedEffect(actIndex) {
         revealedBeats = 1
-        delay(450L)
+        delay(1750L)
         revealedBeats = 2
-        delay(450L)
+        delay(1750L)
         revealedBeats = 3
     }
 
@@ -123,17 +118,6 @@ fun PrologueScreen(onComplete: () -> Unit) {
             onComplete()
         }
     }
-
-    val ambientTransition = rememberInfiniteTransition(label = "prologue_ambient")
-    val ambientPhase by ambientTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "ambient_phase",
-    )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         BoxWithConstraints(
@@ -187,7 +171,6 @@ fun PrologueScreen(onComplete: () -> Unit) {
                     PrologueRtlComicStage(
                         slide = activeSlide,
                         revealedBeats = if (activeSlide.index == actIndex) revealedBeats else 3,
-                        ambientPhase = ambientPhase,
                         uiScale = uiScale,
                     )
                 }
@@ -347,7 +330,6 @@ private fun PrologueTopBar(
 private fun PrologueRtlComicStage(
     slide: PrologueSlide,
     revealedBeats: Int,
-    ambientPhase: Float,
     uiScale: Float,
 ) {
     val drawables = remember(slide.index) { resolveActPanelDrawables(slide.index) }
@@ -372,7 +354,6 @@ private fun PrologueRtlComicStage(
                 panelIndex = panelIdx,
                 isRevealed = isRevealed,
                 accentColor = borderAccents[panelIdx],
-                ambientPhase = ambientPhase,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -383,10 +364,10 @@ private fun PrologueRtlComicStage(
             if (panelIdx < 2) {
                 val arrowActive = revealedBeats >= panelIdx + 2
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    imageVector = Icons.Rounded.KeyboardArrowLeft,
                     contentDescription = null,
                     tint = borderAccents[panelIdx].copy(alpha = if (arrowActive) 0.9f else 0.25f),
-                    modifier = Modifier.size(18.dp * uiScale),
+                    modifier = Modifier.size(20.dp * uiScale),
                 )
             }
         }
@@ -401,17 +382,16 @@ private fun PrologueComicPanelCard(
     panelIndex: Int,
     isRevealed: Boolean,
     accentColor: Color,
-    ambientPhase: Float,
     modifier: Modifier = Modifier,
 ) {
     val panelAlpha by animateFloatAsState(
         targetValue = if (isRevealed) 1f else 0.14f,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "panel_alpha",
     )
     val panelScale by animateFloatAsState(
         targetValue = if (isRevealed) 1f else 0.94f,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "panel_scale",
     )
     val shape = ChamferedShape(11.dp)
@@ -434,7 +414,6 @@ private fun PrologueComicPanelCard(
             actIndex = actIndex,
             panelIndex = panelIndex,
             isRevealed = isRevealed,
-            ambientPhase = ambientPhase,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -523,7 +502,7 @@ private fun PrologueBottomBar(
                     color = HudIvory,
                 )
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    imageVector = Icons.Rounded.KeyboardArrowLeft,
                     contentDescription = stringResource(R.string.prologue_cd_next),
                     tint = HudIvory,
                     modifier = Modifier.size(18.dp),
@@ -615,7 +594,7 @@ private fun PrologueBottomBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        imageVector = Icons.Rounded.KeyboardArrowRight,
                         contentDescription = stringResource(R.string.prologue_cd_prev),
                         tint = CopperBright,
                         modifier = Modifier.size(18.dp),

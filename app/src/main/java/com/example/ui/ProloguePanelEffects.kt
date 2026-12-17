@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -29,21 +31,25 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.CopperBright
 import com.example.ui.theme.CyanBright
 import com.example.ui.theme.CyanEnergy
 import com.example.ui.theme.HealthCrimson
 import com.example.ui.theme.HudVipGold
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Renders one comic panel artwork wrapped in Deep Town-style multi-layer motion:
- * dynamic camera drift / shake / dolly zoom + procedural Compose Canvas particle,
- * pulse, smoke, mist, and character eye-blink layers tailored to each story beat.
+ * Renders one comic panel artwork with finite Deep Town-style motion:
+ * - Each panel plays its signature motion/effect 1-2 times when revealed, then settles cleanly.
+ * - Act 2 Panel 3 uses two aligned frames (`img_prologue_2_3` + `img_prologue_2_3_blink`) for a
+ *   natural two-blink reaction while the fox gazes up-left toward the wrecked spaceship.
+ * - Act 3 Panel 3 uses two aligned frames (`img_prologue_3_3_dormant` + `img_prologue_3_3`) so the
+ *   ancient stone portal breathes awake twice and retains only a very faint lingering portal glow.
  */
 @Composable
 fun PrologueLivingPanelArtwork(
@@ -52,252 +58,332 @@ fun PrologueLivingPanelArtwork(
     actIndex: Int,
     panelIndex: Int,
     isRevealed: Boolean,
-    ambientPhase: Float,
     modifier: Modifier = Modifier,
 ) {
-    val revealBurst = remember(actIndex, panelIndex) { Animatable(0f) }
+    val beatProgress = remember(actIndex, panelIndex) { Animatable(0f) }
+    var foxBlinkAlpha by remember(actIndex, panelIndex) { mutableFloatStateOf(0f) }
+    var portalAwakenedOnce by remember(actIndex, panelIndex) { mutableFloatStateOf(0f) }
+
     LaunchedEffect(actIndex, panelIndex, isRevealed) {
-        if (isRevealed) {
-            revealBurst.snapTo(0f)
-            revealBurst.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
-            )
-        } else {
-            revealBurst.snapTo(0f)
+        if (!isRevealed) {
+            beatProgress.snapTo(0f)
+            foxBlinkAlpha = 0f
+            portalAwakenedOnce = 0f
+            return@LaunchedEffect
+        }
+
+        beatProgress.snapTo(0f)
+        val duration = when {
+            actIndex == 0 && panelIndex == 0 -> 2000
+            actIndex == 0 && panelIndex == 1 -> 1850
+            actIndex == 0 && panelIndex == 2 -> 1700
+            actIndex == 1 && panelIndex == 0 -> 1500
+            actIndex == 1 && panelIndex == 1 -> 2200
+            actIndex == 1 && panelIndex == 2 -> 1900
+            actIndex == 2 && panelIndex == 0 -> 1900
+            actIndex == 2 && panelIndex == 1 -> 2100
+            else -> 2600
+        }
+
+        beatProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = duration, easing = LinearEasing),
+        )
+
+        if (actIndex == 2 && panelIndex == 2) {
+            portalAwakenedOnce = 1f
         }
     }
 
-    val motion = rememberInfiniteTransition(label = "panel_motion_${actIndex}_$panelIndex")
-    val dollyBreath by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "dolly_breath",
-    )
-    val fastPulse by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "fast_pulse",
-    )
+    // Separate finite 2-blink sequence for Narenj peeking from ferns (Act 2 Panel 3)
+    LaunchedEffect(actIndex, panelIndex, isRevealed) {
+        if (actIndex == 1 && panelIndex == 2 && isRevealed) {
+            foxBlinkAlpha = 0f
+            delay(460L)
+            // Blink 1
+            foxBlinkAlpha = 1f
+            delay(170L)
+            foxBlinkAlpha = 0f
+            delay(620L)
+            // Blink 2
+            foxBlinkAlpha = 1f
+            delay(190L)
+            foxBlinkAlpha = 0f
+        } else {
+            foxBlinkAlpha = 0f
+        }
+    }
 
-    val r = revealBurst.value
-    val impactDecay = (1f - r).pow(2f)
-
-    Box(modifier = modifier) {
-        Image(
-            painter = painterResource(id = drawableRes),
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    when {
-                        actIndex == 0 && panelIndex == 0 -> {
-                            scaleX = 1.09f + dollyBreath * 0.03f
-                            scaleY = 1.09f + dollyBreath * 0.03f
-                            translationX = -10f * sin(ambientPhase * 2f * PI.toFloat())
-                            translationY = 4f * cos(ambientPhase * 2f * PI.toFloat())
-                            rotationZ = 0.65f * sin(ambientPhase * 2f * PI.toFloat())
-                        }
-                        actIndex == 0 && panelIndex == 1 -> {
-                            scaleX = 1.08f + (1f - impactDecay) * 0.03f
-                            scaleY = 1.08f + (1f - impactDecay) * 0.03f
-                            translationX = sin(r * 26f) * impactDecay * 9f
-                            translationY = cos(r * 21f) * impactDecay * 6f
-                            rotationZ = sin(r * 18f) * impactDecay * 1.1f
-                        }
-                        actIndex == 0 && panelIndex == 2 -> {
-                            scaleX = 1.10f + dollyBreath * 0.03f
-                            scaleY = 1.10f + dollyBreath * 0.03f
-                            translationX = sin(fastPulse * 4f * PI.toFloat()) * 2.5f - dollyBreath * 6f
-                            translationY = cos(fastPulse * 5f * PI.toFloat()) * 2.5f + dollyBreath * 6f
-                        }
-                        actIndex == 1 && panelIndex == 0 -> {
-                            scaleX = 1.10f + dollyBreath * 0.02f
-                            scaleY = 1.10f + dollyBreath * 0.02f
-                            translationX = sin(r * 30f) * impactDecay * 12f
-                            translationY = cos(r * 24f) * impactDecay * 8f
-                            rotationZ = sin(r * 22f) * impactDecay * 1.4f
-                        }
-                        actIndex == 1 && panelIndex == 1 -> {
-                            scaleX = 1.06f + dollyBreath * 0.04f
-                            scaleY = 1.06f + dollyBreath * 0.04f
-                            translationY = -4f * dollyBreath
-                        }
-                        actIndex == 1 && panelIndex == 2 -> {
-                            scaleX = 1.07f + dollyBreath * 0.04f
-                            scaleY = 1.07f + dollyBreath * 0.04f
-                            translationX = 4f * sin(ambientPhase * 2f * PI.toFloat())
-                        }
-                        actIndex == 2 && panelIndex == 0 -> {
-                            scaleX = 1.06f + dollyBreath * 0.05f
-                            scaleY = 1.06f + dollyBreath * 0.05f
-                        }
-                        actIndex == 2 && panelIndex == 1 -> {
-                            scaleX = 1.09f
-                            scaleY = 1.09f
-                            translationX = (dollyBreath - 0.5f) * 14f
-                        }
-                        else -> {
-                            // Act 3 Panel 3 finale: slow dolly push toward ancient portal
-                            scaleX = 1.05f + dollyBreath * 0.08f
-                            scaleY = 1.05f + dollyBreath * 0.08f
-                            translationX = 6f * dollyBreath
-                        }
-                    }
-                },
+    // Very soft, calm lingering breath ONLY for the final stone portal panel (after its 2-beat wake)
+    val portalSubtleGlow = if (actIndex == 2 && panelIndex == 2) {
+        val transition = rememberInfiniteTransition(label = "portal_lingering_glow")
+        val breath by transition.animateFloat(
+            initialValue = 0.18f,
+            targetValue = 0.42f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "portal_breath",
         )
+        breath
+    } else {
+        0f
+    }
 
-        Canvas(modifier = Modifier.fillMaxSize()) {
+    val p = beatProgress.value
+    val fadeEnvelope = sin(p * PI.toFloat()).coerceIn(0f, 1f)
+    val settleEase = FastOutSlowInEasing.transform(p.coerceIn(0f, 1f))
+    val impactDecay = (1f - p.coerceIn(0f, 1f)).pow(2.4f)
+
+    Box(
+        modifier = modifier.graphicsLayer {
             when {
-                actIndex == 0 && panelIndex == 0 -> drawOrbitLivingOverlay(ambientPhase, fastPulse)
-                actIndex == 0 && panelIndex == 1 -> drawNavLockLivingOverlay(ambientPhase, fastPulse, impactDecay)
-                actIndex == 0 && panelIndex == 2 -> drawDiveLivingOverlay(ambientPhase, fastPulse)
-                actIndex == 1 && panelIndex == 0 -> drawTreetopCrashOverlay(ambientPhase, fastPulse, impactDecay)
-                actIndex == 1 && panelIndex == 1 -> drawWreckSmokeOverlay(ambientPhase, fastPulse)
-                actIndex == 1 && panelIndex == 2 -> drawFoxEyesBlinkOverlay(ambientPhase, fastPulse)
-                actIndex == 2 && panelIndex == 0 -> drawCabinWakingOverlay(ambientPhase, dollyBreath)
-                actIndex == 2 && panelIndex == 1 -> drawDawnMistOverlay(ambientPhase, dollyBreath)
-                else -> drawPortalFinaleOverlay(ambientPhase, dollyBreath)
+                !isRevealed -> {
+                    scaleX = 1.03f
+                    scaleY = 1.03f
+                }
+                actIndex == 0 && panelIndex == 0 -> {
+                    val s = 1.08f - 0.06f * settleEase
+                    scaleX = s
+                    scaleY = s
+                    translationX = -12f * (1f - settleEase)
+                }
+                actIndex == 0 && panelIndex == 1 -> {
+                    val shake = sin(p * 18f) * impactDecay
+                    scaleX = 1.07f - 0.05f * settleEase
+                    scaleY = 1.07f - 0.05f * settleEase
+                    translationX = shake * 8f
+                    translationY = cos(p * 14f) * impactDecay * 5f
+                    rotationZ = shake * 0.9f
+                }
+                actIndex == 0 && panelIndex == 2 -> {
+                    scaleX = 1.09f - 0.07f * settleEase
+                    scaleY = 1.09f - 0.07f * settleEase
+                    translationX = -10f * (1f - settleEase) + sin(p * 24f) * impactDecay * 4f
+                    translationY = 8f * (1f - settleEase)
+                }
+                actIndex == 1 && panelIndex == 0 -> {
+                    val crashShake = sin(p * 28f) * impactDecay
+                    scaleX = 1.09f - 0.07f * settleEase
+                    scaleY = 1.09f - 0.07f * settleEase
+                    translationX = crashShake * 11f
+                    translationY = cos(p * 22f) * impactDecay * 7f
+                    rotationZ = crashShake * 1.3f
+                }
+                actIndex == 1 && panelIndex == 1 -> {
+                    scaleX = 1.06f - 0.04f * settleEase
+                    scaleY = 1.06f - 0.04f * settleEase
+                }
+                actIndex == 1 && panelIndex == 2 -> {
+                    scaleX = 1.05f - 0.03f * settleEase
+                    scaleY = 1.05f - 0.03f * settleEase
+                }
+                actIndex == 2 && panelIndex == 0 -> {
+                    scaleX = 1.06f - 0.04f * settleEase
+                    scaleY = 1.06f - 0.04f * settleEase
+                }
+                actIndex == 2 && panelIndex == 1 -> {
+                    scaleX = 1.06f - 0.04f * settleEase
+                    scaleY = 1.06f - 0.04f * settleEase
+                    translationX = 10f * (1f - settleEase)
+                }
+                else -> {
+                    // Act 3 Panel 3: single gentle camera push into the clearing
+                    scaleX = 1.07f - 0.05f * settleEase
+                    scaleY = 1.07f - 0.05f * settleEase
+                }
+            }
+        },
+    ) {
+        when {
+            // Act 2 Panel 3: Two aligned images for genuine fox blink
+            actIndex == 1 && panelIndex == 2 -> {
+                Image(
+                    painter = painterResource(id = R.drawable.img_prologue_2_3),
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (foxBlinkAlpha > 0.01f) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_prologue_2_3_blink),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = foxBlinkAlpha },
+                    )
+                }
+            }
+
+            // Act 3 Panel 3: Two aligned images (dormant -> 2-beat awakening -> subtle faint glow)
+            actIndex == 2 && panelIndex == 2 -> {
+                val twoBeatLit = when {
+                    !isRevealed -> 0.06f
+                    portalAwakenedOnce > 0.5f -> portalSubtleGlow
+                    p < 0.45f -> {
+                        val b1 = sin((p / 0.45f) * PI.toFloat()).coerceIn(0f, 1f)
+                        0.08f + b1 * 0.78f
+                    }
+                    p < 0.90f -> {
+                        val b2 = sin(((p - 0.45f) / 0.45f) * PI.toFloat()).coerceIn(0f, 1f)
+                        0.16f + b2 * 0.76f
+                    }
+                    else -> {
+                        val tail = ((p - 0.90f) / 0.10f).coerceIn(0f, 1f)
+                        0.16f * (1f - tail) + portalSubtleGlow * tail
+                    }
+                }
+
+                Image(
+                    painter = painterResource(id = R.drawable.img_prologue_3_3_dormant),
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Image(
+                    painter = painterResource(id = R.drawable.img_prologue_3_3),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = twoBeatLit.coerceIn(0f, 1f) },
+                )
+            }
+
+            else -> {
+                Image(
+                    painter = painterResource(id = drawableRes),
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        if (isRevealed) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                when {
+                    actIndex == 0 && panelIndex == 0 -> drawOrbitFiniteOverlay(p, fadeEnvelope)
+                    actIndex == 0 && panelIndex == 1 -> drawNavLockFiniteOverlay(p, fadeEnvelope, impactDecay)
+                    actIndex == 0 && panelIndex == 2 -> drawDiveFiniteOverlay(p, fadeEnvelope)
+                    actIndex == 1 && panelIndex == 0 -> drawTreetopCrashFiniteOverlay(p, impactDecay)
+                    actIndex == 1 && panelIndex == 1 -> drawWreckSmokeFiniteOverlay(p, fadeEnvelope)
+                    actIndex == 1 && panelIndex == 2 -> drawMoonlitFernMistOverlay(p, fadeEnvelope)
+                    actIndex == 2 && panelIndex == 0 -> drawCabinSunbeamFiniteOverlay(p, fadeEnvelope)
+                    actIndex == 2 && panelIndex == 1 -> drawDawnMistFiniteOverlay(p, fadeEnvelope)
+                    else -> drawPortalSubtleFinaleOverlay(p, portalAwakenedOnce > 0.5f, portalSubtleGlow)
+                }
             }
         }
     }
 }
 
-private fun DrawScope.drawOrbitLivingOverlay(phase: Float, pulse: Float) {
-    // Twinkling deep-space stars
+private fun DrawScope.drawOrbitFiniteOverlay(p: Float, envelope: Float) {
+    if (envelope <= 0.01f) return
     val starCoords = listOf(
-        0.12f to 0.16f, 0.24f to 0.09f, 0.37f to 0.21f, 0.72f to 0.14f,
-        0.86f to 0.28f, 0.18f to 0.39f, 0.90f to 0.12f, 0.58f to 0.11f,
+        0.14f to 0.16f, 0.25f to 0.10f, 0.39f to 0.22f, 0.72f to 0.15f,
+        0.86f to 0.26f, 0.18f to 0.38f, 0.58f to 0.12f,
     )
     starCoords.forEachIndexed { idx, (nx, ny) ->
-        val twinkle = (sin((phase * 2f * PI + idx * 1.1).toFloat()) + 1f) * 0.5f
-        val driftX = ((phase + idx * 0.09f) % 1f) * 14f
+        val twinkle = ((sin((p * 4f * PI + idx * 1.2).toFloat()) + 1f) * 0.5f) * envelope
         drawCircle(
-            color = Color.White.copy(alpha = 0.22f + twinkle * 0.58f),
-            radius = 1.1.dp.toPx() + twinkle * 0.9.dp.toPx(),
-            center = Offset((size.width * nx - driftX).coerceAtLeast(4f), size.height * ny),
+            color = Color.White.copy(alpha = twinkle * 0.55f),
+            radius = 1.1.dp.toPx() + twinkle * 0.7.dp.toPx(),
+            center = Offset(size.width * nx, size.height * ny),
         )
     }
-
-    // Pulsing ion-thruster exhaust halo
-    val engineGlow = 0.55f + 0.45f * sin(pulse * 2f * PI.toFloat())
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                CyanBright.copy(alpha = 0.36f * engineGlow),
-                CyanEnergy.copy(alpha = 0.14f * engineGlow),
-                Color.Transparent,
-            ),
-            center = Offset(size.width * 0.28f, size.height * 0.34f),
-            radius = size.minDimension * 0.22f,
-        ),
-        center = Offset(size.width * 0.28f, size.height * 0.34f),
-        radius = size.minDimension * 0.22f,
-    )
 }
 
-private fun DrawScope.drawNavLockLivingOverlay(phase: Float, pulse: Float, impactDecay: Float) {
-    val alertPulse = (sin(pulse * 4f * PI.toFloat()) + 1f) * 0.5f
-    // Expanding turquoise energy shockwave from windshield
-    val waveRadius = size.minDimension * (0.18f + ((phase * 1.8f) % 1f) * 0.72f)
-    val waveAlpha = (1f - ((phase * 1.8f) % 1f)) * 0.45f
+private fun DrawScope.drawNavLockFiniteOverlay(p: Float, envelope: Float, impactDecay: Float) {
+    if (p >= 0.99f) return
+    // Exactly 2 expanding turquoise shockwaves on windshield, then stops
+    val wavePhase = (p * 2f) % 1f
+    val waveRadius = size.minDimension * (0.14f + wavePhase * 0.68f)
+    val waveAlpha = (1f - wavePhase) * 0.48f * envelope
     drawCircle(
         color = CyanBright.copy(alpha = waveAlpha),
         radius = waveRadius,
-        center = Offset(size.width * 0.18f, size.height * 0.16f),
-        style = Stroke(width = 2.6.dp.toPx()),
+        center = Offset(size.width * 0.22f, size.height * 0.22f),
+        style = Stroke(width = 2.4.dp.toPx()),
     )
 
-    // Crimson lock-on edge flash
+    // Brief 2-pulse crimson lock vignette
+    val pulse2 = ((sin(p * 4f * PI.toFloat()) + 1f) * 0.5f) * envelope
     drawRect(
         brush = Brush.radialGradient(
             colors = listOf(
                 Color.Transparent,
-                HealthCrimson.copy(alpha = 0.12f + alertPulse * 0.18f + impactDecay * 0.15f),
+                HealthCrimson.copy(alpha = pulse2 * 0.20f + impactDecay * 0.12f),
             ),
-            center = Offset(size.width * 0.48f, size.height * 0.56f),
+            center = Offset(size.width * 0.5f, size.height * 0.55f),
             radius = size.maxDimension * 0.65f,
         ),
     )
-
-    // Subtle targeting pulse ring on holo-console
-    drawCircle(
-        color = HealthCrimson.copy(alpha = 0.25f + alertPulse * 0.45f),
-        radius = size.minDimension * (0.08f + alertPulse * 0.03f),
-        center = Offset(size.width * 0.42f, size.height * 0.62f),
-        style = Stroke(width = 1.6.dp.toPx()),
-    )
 }
 
-private fun DrawScope.drawDiveLivingOverlay(phase: Float, pulse: Float) {
-    // Diagonal high-speed streaks from upper-right to lower-left
-    for (i in 0 until 7) {
-        val progress = (pulse + i * 0.14f) % 1f
-        val startX = size.width * (0.95f - progress * 0.65f)
-        val startY = size.height * (0.08f + i * 0.11f + progress * 0.38f)
-        val len = size.width * 0.12f
+private fun DrawScope.drawDiveFiniteOverlay(p: Float, envelope: Float) {
+    if (envelope <= 0.01f) return
+    // 1-2 sweeps of diagonal kinetic dive lines, fading cleanly out
+    for (i in 0 until 6) {
+        val progress = (p * 2f + i * 0.16f) % 1f
+        val startX = size.width * (0.94f - progress * 0.62f)
+        val startY = size.height * (0.10f + i * 0.12f + progress * 0.34f)
+        val len = size.width * 0.11f
         val isCyan = i % 2 == 1
         drawLine(
-            color = (if (isCyan) CyanBright else CopperBright).copy(alpha = (1f - progress) * 0.42f),
+            color = (if (isCyan) CyanBright else CopperBright).copy(alpha = (1f - progress) * 0.42f * envelope),
             start = Offset(startX, startY),
-            end = Offset(startX - len, startY + len * 0.58f),
-            strokeWidth = (if (isCyan) 1.5f else 2.1f).dp.toPx(),
+            end = Offset(startX - len, startY + len * 0.56f),
+            strokeWidth = (if (isCyan) 1.4f else 2.0f).dp.toPx(),
             cap = StrokeCap.Round,
         )
     }
 
-    // Crackling turquoise hull arc
-    val jitter = sin(phase * 18f * PI.toFloat())
+    val jitter = sin(p * 26f)
     val arcPath = Path().apply {
-        moveTo(size.width * 0.36f, size.height * 0.64f)
-        lineTo(size.width * 0.44f, size.height * (0.56f + jitter * 0.025f))
-        lineTo(size.width * 0.52f, size.height * (0.61f - jitter * 0.02f))
-        lineTo(size.width * 0.60f, size.height * (0.48f + jitter * 0.03f))
+        moveTo(size.width * 0.36f, size.height * 0.62f)
+        lineTo(size.width * 0.44f, size.height * (0.55f + jitter * 0.02f))
+        lineTo(size.width * 0.53f, size.height * (0.59f - jitter * 0.02f))
+        lineTo(size.width * 0.61f, size.height * (0.48f + jitter * 0.025f))
     }
     drawPath(
         path = arcPath,
-        color = CyanBright.copy(alpha = 0.35f + 0.35f * sin(pulse * 6f * PI.toFloat()).let { (it + 1f) * 0.5f }),
-        style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+        color = CyanBright.copy(alpha = 0.52f * envelope),
+        style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
     )
 }
 
-private fun DrawScope.drawTreetopCrashOverlay(phase: Float, pulse: Float, impactDecay: Float) {
-    // Sweeping hot sparks and pine-splinter embers
-    for (i in 0 until 9) {
-        val p = (pulse * 1.3f + i * 0.11f) % 1f
-        val sx = size.width * (0.76f - p * 0.55f + (i % 3) * 0.08f)
-        val sy = size.height * (0.24f + p * 0.56f - (i % 2) * 0.10f)
+private fun DrawScope.drawTreetopCrashFiniteOverlay(p: Float, impactDecay: Float) {
+    if (p >= 0.99f) return
+    for (i in 0 until 8) {
+        val prog = (p * 1.35f + i * 0.08f).coerceIn(0f, 1f)
+        val sx = size.width * (0.72f - prog * 0.48f + (i % 3) * 0.07f)
+        val sy = size.height * (0.28f + prog * 0.46f - (i % 2) * 0.09f)
         drawCircle(
-            color = (if (i % 3 == 0) Color.White else HudVipGold).copy(alpha = (1f - p) * 0.72f),
-            radius = (1.3f + (i % 3) * 0.6f).dp.toPx(),
+            color = (if (i % 3 == 0) Color.White else HudVipGold).copy(alpha = (1f - prog) * 0.65f),
+            radius = (1.1f + (i % 2) * 0.5f).dp.toPx(),
             center = Offset(sx, sy),
         )
     }
     if (impactDecay > 0.02f) {
-        drawRect(color = CopperBright.copy(alpha = impactDecay * 0.18f))
+        drawRect(color = CopperBright.copy(alpha = impactDecay * 0.16f))
     }
 }
 
-private fun DrawScope.drawWreckSmokeOverlay(phase: Float, pulse: Float) {
-    // Slow curling translucent smoke plumes rising from crashed fuselage
-    for (i in 0 until 6) {
-        val t = (phase * 1.6f + i * 0.165f) % 1f
-        val cx = size.width * (0.56f + sin(t * 5f + i) * 0.04f + t * 0.12f)
-        val cy = size.height * (0.48f - t * 0.44f)
-        val r = size.minDimension * (0.05f + t * 0.09f)
+private fun DrawScope.drawWreckSmokeFiniteOverlay(p: Float, envelope: Float) {
+    if (envelope <= 0.01f) return
+    // Subtle translucent smoke drift rising gently from the wreck (zero ugly orange dots)
+    for (i in 0 until 4) {
+        val t = (p * 1.25f + i * 0.22f).coerceIn(0f, 1f)
+        val cx = size.width * (0.56f + sin(t * 4f + i) * 0.03f + t * 0.10f)
+        val cy = size.height * (0.46f - t * 0.40f)
+        val r = size.minDimension * (0.06f + t * 0.09f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFB8C6D4).copy(alpha = (1f - t) * 0.24f),
+                    Color(0xFFC2D0DC).copy(alpha = (1f - t) * 0.20f * envelope),
                     Color.Transparent,
                 ),
                 center = Offset(cx, cy),
@@ -307,143 +393,88 @@ private fun DrawScope.drawWreckSmokeOverlay(phase: Float, pulse: Float) {
             radius = r,
         )
     }
-
-    // Flickering embers beneath broken wing
-    val flicker = 0.45f + 0.55f * sin(pulse * 4f * PI.toFloat())
-    listOf(0.51f to 0.63f, 0.58f to 0.65f, 0.62f to 0.60f).forEachIndexed { idx, (nx, ny) ->
-        drawCircle(
-            color = CopperBright.copy(alpha = 0.35f + flicker * (0.45f - idx * 0.08f)),
-            radius = 2.1.dp.toPx(),
-            center = Offset(size.width * nx, size.height * ny),
-        )
-    }
 }
 
-private fun DrawScope.drawFoxEyesBlinkOverlay(phase: Float, pulse: Float) {
-    // Cool moonlit mist shimmer drifting across ferns
-    val mistShift = sin(phase * 2f * PI.toFloat()) * size.width * 0.05f
+private fun DrawScope.drawMoonlitFernMistOverlay(p: Float, envelope: Float) {
+    if (envelope <= 0.01f) return
+    // Faint moonlit mist shimmer drifting once near distant wreck while fox blinks
+    val shift = p * size.width * 0.08f
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFF9CD4EE).copy(alpha = 0.10f),
+                Color(0xFF9CD4EE).copy(alpha = 0.09f * envelope),
                 Color.Transparent,
             ),
-            center = Offset(size.width * 0.35f + mistShift, size.height * 0.35f),
-            radius = size.minDimension * 0.45f,
+            center = Offset(size.width * 0.28f + shift, size.height * 0.36f),
+            radius = size.minDimension * 0.38f,
         ),
-        center = Offset(size.width * 0.35f + mistShift, size.height * 0.35f),
-        radius = size.minDimension * 0.45f,
-    )
-
-    // Gentle blinking motion over the shy baby fox eyes region (lower-right fern pocket)
-    // Blink triggers smoothly once near phase ~0.78..0.88
-    val blinkWindow = max(0f, 1f - kotlin.math.abs(phase - 0.82f) / 0.055f)
-    if (blinkWindow > 0.01f) {
-        val eyeCenters = listOf(
-            Offset(size.width * 0.685f, size.height * 0.775f),
-            Offset(size.width * 0.785f, size.height * 0.775f),
-        )
-        val eyeRx = size.width * 0.036f
-        val lidH = size.height * 0.044f * blinkWindow
-        eyeCenters.forEach { c ->
-            drawOval(
-                color = Color(0xFF3E2616).copy(alpha = 0.88f * blinkWindow),
-                topLeft = Offset(c.x - eyeRx, c.y - lidH * 0.65f),
-                size = androidx.compose.ui.geometry.Size(eyeRx * 2f, lidH * 1.4f),
-            )
-        }
-    }
-
-    // Tiny innocent catchlight sparkle glinting in Narenj's timid eyes
-    val sparkle = (0.55f + 0.45f * sin(pulse * 2f * PI.toFloat())) * (1f - blinkWindow)
-    listOf(0.680f to 0.762f, 0.780f to 0.762f).forEach { (nx, ny) ->
-        drawCircle(
-            color = Color.White.copy(alpha = 0.55f * sparkle),
-            radius = 1.6.dp.toPx(),
-            center = Offset(size.width * nx, size.height * ny),
-        )
-    }
-}
-
-private fun DrawScope.drawCabinWakingOverlay(phase: Float, breath: Float) {
-    // Diagonal golden dawn sunbeam breathing from upper-left shattered glass
-    val sunBeam = Brush.linearGradient(
-        colors = listOf(
-            HudVipGold.copy(alpha = 0.16f + breath * 0.10f),
-            Color.Transparent,
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(size.width * 0.78f, size.height * 0.90f),
-    )
-    drawRect(brush = sunBeam)
-
-    // Floating golden dust motes in cabin beam
-    for (i in 0 until 10) {
-        val x = size.width * ((0.16f + i * 0.07f + sin(phase * 2f * PI.toFloat() + i) * 0.02f))
-        val y = size.height * ((0.20f + ((phase + i * 0.13f) % 1f) * 0.58f))
-        drawCircle(
-            color = HudVipGold.copy(alpha = 0.42f),
-            radius = (1.1f + (i % 2) * 0.6f).dp.toPx(),
-            center = Offset(x, y),
-        )
-    }
-
-    // Warm amber eye/core wake glow on Pixel (right side of cockpit)
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                CopperBright.copy(alpha = 0.22f * breath),
-                Color.Transparent,
-            ),
-            center = Offset(size.width * 0.76f, size.height * 0.40f),
-            radius = size.minDimension * 0.22f,
-        ),
-        center = Offset(size.width * 0.76f, size.height * 0.40f),
-        radius = size.minDimension * 0.22f,
+        center = Offset(size.width * 0.28f + shift, size.height * 0.36f),
+        radius = size.minDimension * 0.38f,
     )
 }
 
-private fun DrawScope.drawDawnMistOverlay(phase: Float, breath: Float) {
-    // Rolling translucent dawn mist ribbons gliding horizontally across forest moss
-    for (i in 0 until 3) {
-        val shift = ((phase + i * 0.33f) % 1f) * size.width * 0.36f - size.width * 0.12f
-        val cy = size.height * (0.76f + i * 0.07f)
-        drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFEAF4F8).copy(alpha = 0.18f),
-                    Color.Transparent,
-                ),
-                center = Offset(size.width * 0.45f + shift, cy),
-                radius = size.width * 0.36f,
-            ),
-            topLeft = Offset(size.width * 0.09f + shift, cy - size.height * 0.10f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.72f, size.height * 0.20f),
-        )
-    }
-
-    // Soft sun-shaft pulse
+private fun DrawScope.drawCabinSunbeamFiniteOverlay(p: Float, envelope: Float) {
+    if (envelope <= 0.01f) return
     drawRect(
         brush = Brush.linearGradient(
             colors = listOf(
-                HudVipGold.copy(alpha = 0.10f + breath * 0.08f),
+                HudVipGold.copy(alpha = 0.16f * envelope),
                 Color.Transparent,
             ),
-            start = Offset(size.width * 0.85f, 0f),
-            end = Offset(size.width * 0.20f, size.height * 0.85f),
+            start = Offset(0f, 0f),
+            end = Offset(size.width * 0.76f, size.height * 0.88f),
         ),
     )
+    for (i in 0 until 7) {
+        val x = size.width * (0.18f + i * 0.08f + sin(p * 3f + i) * 0.02f)
+        val y = size.height * (0.24f + ((p + i * 0.14f) % 1f) * 0.52f)
+        drawCircle(
+            color = HudVipGold.copy(alpha = 0.36f * envelope),
+            radius = (1.0f + (i % 2) * 0.5f).dp.toPx(),
+            center = Offset(x, y),
+        )
+    }
 }
 
-private fun DrawScope.drawPortalFinaleOverlay(phase: Float, breath: Float) {
-    // Pulsing turquoise energy aura radiating from ancient stone portal arch
-    val portalCenter = Offset(size.width * 0.25f, size.height * 0.46f)
-    val glowRadius = size.minDimension * (0.28f + breath * 0.08f)
+private fun DrawScope.drawDawnMistFiniteOverlay(p: Float, envelope: Float) {
+    if (envelope <= 0.01f) return
+    for (i in 0 until 2) {
+        val shift = (p * 0.28f + i * 0.22f) * size.width - size.width * 0.08f
+        val cy = size.height * (0.76f + i * 0.08f)
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFEAF4F8).copy(alpha = 0.16f * envelope),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.42f + shift, cy),
+                radius = size.width * 0.34f,
+            ),
+            topLeft = Offset(size.width * 0.08f + shift, cy - size.height * 0.09f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.68f, size.height * 0.18f),
+        )
+    }
+}
+
+private fun DrawScope.drawPortalSubtleFinaleOverlay(
+    p: Float,
+    settled: Boolean,
+    lingeringGlow: Float,
+) {
+    // Very faint turquoise inner shimmer over the portal arch matching the user's request:
+    // "یک تابش خیلی کم در دروازه بماند"
+    val portalCenter = Offset(size.width * 0.34f, size.height * 0.46f)
+    val glowAlpha = if (settled) {
+        0.04f + lingeringGlow * 0.14f
+    } else {
+        0.05f + sin(p * 2f * PI.toFloat()).let { (it + 1f) * 0.5f } * 0.12f
+    }
+    val glowRadius = size.minDimension * 0.28f
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                CyanBright.copy(alpha = 0.26f + breath * 0.16f),
-                CyanEnergy.copy(alpha = 0.10f + breath * 0.08f),
+                CyanBright.copy(alpha = glowAlpha),
+                CyanEnergy.copy(alpha = glowAlpha * 0.45f),
                 Color.Transparent,
             ),
             center = portalCenter,
@@ -453,15 +484,18 @@ private fun DrawScope.drawPortalFinaleOverlay(phase: Float, breath: Float) {
         radius = glowRadius,
     )
 
-    // Ascending turquoise rune motes drifting up from the stone portal
-    for (i in 0 until 8) {
-        val rise = (phase * 1.4f + i * 0.125f) % 1f
-        val mx = portalCenter.x + sin(rise * 6f + i * 1.3f) * size.width * 0.06f
-        val my = size.height * (0.66f - rise * 0.46f)
-        drawCircle(
-            color = CyanBright.copy(alpha = (1f - rise) * 0.68f),
-            radius = (1.3f + (i % 2) * 0.7f).dp.toPx(),
-            center = Offset(mx, my),
-        )
+    // Finite gentle rune sparks during initial 2-beat awakening only
+    if (!settled && p < 0.96f) {
+        val env = sin(p * PI.toFloat()).coerceIn(0f, 1f)
+        for (i in 0 until 6) {
+            val rise = (p * 1.4f + i * 0.16f) % 1f
+            val mx = portalCenter.x + sin(rise * 5f + i * 1.1f) * size.width * 0.045f
+            val my = size.height * (0.64f - rise * 0.42f)
+            drawCircle(
+                color = CyanBright.copy(alpha = (1f - rise) * 0.48f * env),
+                radius = 1.3.dp.toPx(),
+                center = Offset(mx, my),
+            )
+        }
     }
 }
