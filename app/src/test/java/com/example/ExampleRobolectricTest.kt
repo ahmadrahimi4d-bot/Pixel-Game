@@ -17,6 +17,7 @@ import com.example.ui.CharacterBackpackHubScreen
 import com.example.ui.CharacterHubTab
 import com.example.ui.GameHudScreen
 import com.example.ui.MainMenuScreen
+import com.example.ui.PrologueScreen
 import com.example.ui.StudioSplashScreen
 import com.example.ui.theme.PixelGameTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -591,5 +592,71 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("menu_continue_button").performClick()
     composeRule.waitForIdle()
     assertTrue(continueClicked)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `redesigned prologue displays right-to-left 3-act motion comic and routes through acts`() {
+    var completedCount = 0
+
+    composeRule.setContent {
+      PixelGameTheme {
+        PrologueScreen(onComplete = { completedCount++ })
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.mainClock.advanceTimeBy(1300L)
+    composeRule.waitForIdle()
+
+    // Act 1 checks: RTL horizontal order (panel 0 right > panel 1 center > panel 2 left) and vertical stagger
+    composeRule.onNodeWithTag("prologue_act_badge").assertIsDisplayed()
+    composeRule.onNodeWithText("پرده ۱ از ۳ • مدار خاموش").assertIsDisplayed()
+    composeRule.onNodeWithTag("prologue_skip_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("prologue_prev_button").assertDoesNotExist()
+    composeRule.onNodeWithText("در سکوتِ بی‌انتهای فضا، مأموریتم فقط نقشه‌برداری از سیاره‌های گمشده بود؛").assertIsDisplayed()
+
+    val p0 = composeRule.onNodeWithTag("prologue_panel_0_0").fetchSemanticsNode().boundsInRoot
+    val p1 = composeRule.onNodeWithTag("prologue_panel_0_1").fetchSemanticsNode().boundsInRoot
+    val p2 = composeRule.onNodeWithTag("prologue_panel_0_2").fetchSemanticsNode().boundsInRoot
+    assertTrue("Expected RTL order p0.left (${p0.left}) > p1.left (${p1.left}) > p2.left (${p2.left})", p0.left > p1.left && p1.left > p2.left)
+    assertTrue("Expected cascade stagger p0.top (${p0.top}) < p1.top (${p1.top}) < p2.top (${p2.top})", p0.top < p1.top && p1.top < p2.top)
+
+    // Advance to Act 2 -> Previous button appears and Act 2 panels & caption load
+    composeRule.onNodeWithTag("prologue_next_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.mainClock.advanceTimeBy(1300L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("پرده ۲ از ۳ • برخورد در جنگل انبوه").assertIsDisplayed()
+    composeRule.onNodeWithTag("prologue_prev_button").assertIsDisplayed()
+    composeRule.onNodeWithText("و نگاهی که بی‌صدا از میان بوته‌ها می‌ترسید.").assertIsDisplayed()
+
+    // Step back to Act 1 via Previous button
+    composeRule.onNodeWithTag("prologue_prev_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.mainClock.advanceTimeBy(1300L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("پرده ۱ از ۳ • مدار خاموش").assertIsDisplayed()
+
+    // Advance to Act 2 -> Act 3 -> Complete via Enter Forest CTA
+    composeRule.onNodeWithTag("prologue_next_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.mainClock.advanceTimeBy(1300L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("prologue_next_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.mainClock.advanceTimeBy(1300L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("پرده ۳ از ۳ • بیداری کنار رازِ باستان").assertIsDisplayed()
+    composeRule.onNodeWithText("ورود به جنگل").assertIsDisplayed()
+    composeRule.onNodeWithText("مثل قلبِ خاموشِ این سرزمین هنوز نفس می‌کشد.").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("prologue_next_button").performClick()
+    composeRule.waitForIdle()
+    assertEquals(1, completedCount)
+
+    // Skip button triggers completion directly
+    composeRule.onNodeWithTag("prologue_skip_button").performClick()
+    composeRule.waitForIdle()
+    assertEquals(2, completedCount)
   }
 }

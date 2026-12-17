@@ -319,9 +319,9 @@ internal fun ExplorerNotebookWorldTab(
                     ) {
                         StoryCatalog.prologueSlides.forEach { slide ->
                             val artRes = when (slide.visualTag) {
-                                "ORBIT" -> R.drawable.img_prologue_orbit
-                                "CRASH" -> R.drawable.img_prologue_crash
-                                else -> R.drawable.img_prologue_awaken
+                                "ORBIT" -> R.drawable.img_prologue_1_1
+                                "CRASH" -> R.drawable.img_prologue_2_2
+                                else -> R.drawable.img_prologue_3_3
                             }
                             Box(
                                 modifier = Modifier

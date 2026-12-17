@@ -15,7 +15,7 @@
 - **پلتفرم فعلی:** Android (Kotlin + Jetpack Compose + Material 3 با تم سفارشی بازی)
 - **فونت:** `VazirmatnFontFamily` (`vazirmatn.ttf` و `vazirmatn_bold.ttf` — RTL کامل برای متون فارسی همراه با چیدمان فیزیکی LTR برای جایگاه دقیق کنترلرها در HUD و پنل‌ها)
 - **آیکون لانچر:** آیکون سفارشی Pixel نصب و پیکربندی شده است (`mipmap` + `ic_launcher_foreground.xml`).
-- **نکته‌ی سازگاری Android Studio:** در `TitleMenuScreen.kt` از `resolveDefaultWebClientId(context)` و الگوی `when` کامل (`GameFullScreenPage.CHARACTER_BACKPACK_HUB` و `NONE`) استفاده شده است؛ هرگز مستقیم به `R.string.default_web_client_id` ارجاع نده و `signingConfigs` یا `compileSdk`/`targetSdk`/`minSdk` را دست نزن.
+- **نکته‌ی سازگاری Android Studio:** در `TitleMenuScreen.kt` الگوی `when` کامل (`GameFullScreenPage.CHARACTER_BACKPACK_HUB` و `NONE`) حفظ شده و کدهای قدیمی `AuthScreen` / `resolveDefaultWebClientId` در مرحله ۲ حذف شده‌اند؛ هرگز مستقیم به `R.string.default_web_client_id` ارجاع نده و `signingConfigs` یا `compileSdk`/`targetSdk`/`minSdk` را دست نزن.
 
 ---
 
@@ -29,7 +29,7 @@
 6. `/docs/Shop_Panel_Proposal.pdf` — مرجع مدل الف فروشگاه (`SHOP`).
 7. `/docs/Explorer_Notebook_Panel_Proposal.pdf` — مرجع تاییدشده دفترچه کاوش (با قانون بدون اسپویل لوح‌ها و مناطق قفل‌شده).
 8. `/docs/Settings_Panel_Proposal.pdf` — مرجع تاییدشده پنل تنظیمات و حساب کاوشگر.
-9. `/docs/Main_Menu_Proposal.pdf` — پیشنهاد بصری **مرحله ۲ (منوی اصلی بازی — مدل ۱: دروازه‌ی دیده‌بان جنگل)**؛ ۲ صفحه (`1600×760` پیش‌نمایش موبایل + شیت راهنما و حالت‌های هوشمند)، در انتظار تأیید نهایی کاربر.
+9. `/docs/Main_Menu_Proposal.pdf` — مرجع تأییدشده و پیاده‌سازی‌شده **مرحله ۲ (منوی اصلی بازی — مدل ۱: دروازه‌ی دیده‌بان جنگل)**؛ ۲ صفحه، بدون کادر فصل و بدون سقف سطح/لوح/اقلیم.
 10. `/docs/Pixel_Silent_Pulse_Master_Design_Doc.md` و `/docs/Pixel_Silent_Pulse_Master_Design_Doc.pdf` (**۳۵ صفحه**) — **سند جامع مرجع، معماری و نقشه‌راه اتمیک ۳۶ مرحله‌ای (v2.1)**؛ مرجع اصلی ادامه‌ی تولید.
 11. `/docs/Pixel_Production_Roadmap.pdf` — نقشه راه اولیه (منسوخ‌شده/ادغام‌شده در سند جامع ۳۶ مرحله‌ای).
 12. `/docs/Pixel_Game_Design_v8.pdf` و `/docs/Pixel_Storyline_Silent_Pulse.pdf` — طراحی بازی و داستان.
@@ -55,11 +55,11 @@
 
 ---
 
-## ۴. وضعیت دقیق کدهای فعلی (به‌روزشده در ۲۰۲۶-۱۲-۱۳)
+## ۴. وضعیت دقیق کدهای فعلی (به‌روزشده در ۲۰۲۶-۱۲-۱۶)
 ### ۰) وضعیت فاز ۰ (دروازه‌ی ورود، منو و مقدمه) — 🔨
 - **اسپلش استودیو (`StudioSplashScreen.kt` + `FgStudioVectorLogo.kt`):** ✅ **تأییدشده در مرحله ۱** — با تم تله‌متری اسکن‌لاین، دارایی‌های رسمی و بدون پس‌زمینه‌ی استودیو (`fg_studio_icon.png`, `fg_studio_text.png`, `fg_studio_tagline.png` در `res/drawable-nodpi/`)، زمان‌بندی ۴ ثانیه‌ای، ۳ بار تکرار پویش نورانی و بدون عبور با لمس تکمیل و تأیید شد.
-- **منوی شروع (`TitleMenuScreen.kt`):** پروپوزال بصری مدل ۱ («دروازه‌ی دیده‌بان جنگل») در `/docs/Main_Menu_Proposal.pdf` آماده و در انتظار تأیید کاربر است؛ پس از تأیید، بازسازی کد در **مرحله ۲** و حذف کامل `AuthScreen` گوگل انجام می‌شود.
-- **مقدمه‌ی داستانی (`PrologueScreen.kt`):** ساختار فعلی **نیاز به بازسازی کامل دارد** (**مرحله ۳** سند جامع).
+- **منوی شروع (`TitleMenuScreen.kt`):** ✅ **تکمیل و تأییدشده در مرحله ۲** — بازسازی کامل مطابق `/docs/Main_Menu_Proposal.pdf` (مدل ۱: «دروازه‌ی دیده‌بان جنگل») با `ChamferedHudSurface`، حذف کامل `AuthScreen` و ورود گوگل، حذف برچسب فصل و سقف‌های اسپویل‌کننده (بدون `/ ۱۰۰` و مجموع الواح/اقلیم‌ها)، نمایش کاراکتر پیکسل روی سکوی مداری، کارت کاوشگر با نوار XP، پنل فرماندهی و تست‌های کامل Robolectric.
+- **مقدمه‌ی داستانی (`PrologueScreen.kt`):** ساختار فعلی **نیاز به بازسازی کامل دارد** (**مرحله ۳** سند جامع — گام بعدی در صف).
 
 ### ۱) HUD اصلی بازی (`GameHudScreen.kt` + `components/Hud*.kt`) — ✅ تنها بخش کامل در گیم‌پلی
 - `app/src/main/java/com/example/ui/GameHudScreen.kt` — نمایشگر HUD مینیمال مطابق `HUD_Main_Screen_Proposal.pdf` **کامل و تاییدشده**؛ متصل به هاب ۵تب، دفترچه کاوش، تنظیمات (`onReturnToMainMenu` و `onReplayPrologue`) و نشان طلایی `VIP`، آماده‌ی اتصال به صحنه‌ی زنده سه‌بعدی در **مراحل ۴ تا ۱۰**.
@@ -91,6 +91,6 @@
 ## ۶. نقطه ادامه برای چت بعدی
 **مرحله فعلی در صف (با کسب اجازه قبل از هر کدنویسی یا فایل پروپوزال جدید):**
 1. **مرحله ۱ (فاز ۰):** ✅ **تکمیل و تأییدشده** — اسپلش استودیو (`FG Studio`) با ۴ ثانیه، ۳ پویش نورانی و بدون عبور با لمس نهایی شد.
-2. **مرحله ۲ (فاز ۰ — در حال بررسی کاربر):** فایل پیشنهادی `/docs/Main_Menu_Proposal.pdf` (مدل ۱: «دروازه‌ی دیده‌بان جنگل») ساخته شد و پس از تأیید کاربر، کدنویسی بازسازی `TitleMenuScreen.kt` (و حذف کامل `AuthScreen` گوگل) انجام می‌شود.
-3. **مرحله ۳ (فاز ۰):** بازسازی کامل **مقدمه‌ی ۳پرده‌ای داستانی (Prologue)**.
+2. **مرحله ۲ (فاز ۰):** ✅ **تکمیل و تأییدشده** — منوی اصلی در `TitleMenuScreen.kt` مطابق `/docs/Main_Menu_Proposal.pdf` (مدل ۱: «دروازه‌ی دیده‌بان جنگل» بدون کادر فصل و بدون سقف آمار) بازسازی شد، `AuthScreen` حذف گردید و تست‌های Robolectric و بیلد تأیید شدند.
+3. **مرحله ۳ (فاز ۰ — گام بعدی در صف):** بازسازی کامل **مقدمه‌ی ۳پرده‌ای داستانی (`PrologueScreen.kt`)**.
 4. **مرحله ۴ به بعد (فاز ۱ تا ۵):** اتصال صحنه‌ی سه‌بعدی `FilamentForestSceneView` زیر HUD کامل فعلی و پیشروی گام‌به‌گام تا مرحله ۳۶.

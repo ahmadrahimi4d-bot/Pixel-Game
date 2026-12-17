@@ -130,4 +130,13 @@
     <string name="nb_guide_filter_hunt">شکار و حیات‌وحش</string>
     <string name="splash_cd_fg_studio">نشان استودیو FG Studio</string>
     <string name="splash_status_booting">در حال راه‌اندازی هسته‌ی پالس خاموش...</string>
+    <string name="prologue_skip">رد کردن</string>
+    <string name="prologue_prev_act">پرده قبل</string>
+    <string name="prologue_next_act">پرده بعد</string>
+    <string name="prologue_enter_forest">ورود به جنگل</string>
+    <string name="prologue_act_counter_fmt">پرده %1$s از %2$s • %3$s</string>
+    <string name="prologue_tap_reveal_hint">برای نمایش کامل پرده لمس کنید</string>
+    <string name="prologue_cd_skip">رد کردن پیش‌درآمد</string>
+    <string name="prologue_cd_prev">بازگشت به پرده‌ی قبلی</string>
+    <string name="prologue_cd_next">رفتن به پرده‌ی بعدی</string>
 </resources>
