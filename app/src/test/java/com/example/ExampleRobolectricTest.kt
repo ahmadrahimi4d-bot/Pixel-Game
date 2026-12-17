@@ -695,6 +695,16 @@ class ExampleRobolectricTest {
     assertEquals(0x46546C67, moteGlb.getInt(0))
     assertEquals(2, moteGlb.getInt(4))
     assertEquals(moteGlb.remaining(), moteGlb.getInt(8))
+
+    val pbr = com.example.scene3d.WestlandTerrainGlbBuilder.generateTerrainPbrMaps(size = 128)
+    assertEquals(128, pbr.size)
+    assertEquals(128 * 128 * 4, pbr.albedoRgba.size)
+    assertEquals(128 * 128 * 4, pbr.normalRgba.size)
+    assertEquals(128 * 128 * 4, pbr.metallicRoughnessRgba.size)
+    val distinctRed = pbr.albedoRgba.indices.step(4).map { pbr.albedoRgba[it].toInt() and 0xFF }.toSet()
+    assertTrue("Terrain albedo map must have rich contrast variation", distinctRed.size >= 25)
+    val distinctNormalX = pbr.normalRgba.indices.step(4).map { pbr.normalRgba[it].toInt() and 0xFF }.toSet()
+    assertTrue("Terrain normal map must contain varied surface slopes", distinctNormalX.size >= 20)
   }
 
   @Test

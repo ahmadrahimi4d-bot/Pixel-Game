@@ -149,5 +149,64 @@ object FilamentMath {
         return tex
     }
 
+    /**
+     * Uploads a square power-of-two RGBA8 image and explicitly generates & uploads all mip levels on CPU,
+     * ensuring crisp mipmapped rendering across every Android GPU/emulator without glGenerateMipmap issues.
+     */
+    fun createMipmappedTexture2D(
+        engine: Engine,
+        size: Int,
+        rgbaBytes: ByteArray,
+        srgb: Boolean,
+    ): Texture {
+        val texSize = Integer.highestOneBit(size.coerceIn(16, 1024))
+        val levels = 31 - Integer.numberOfLeadingZeros(texSize) + 1
+        val tex = Texture.Builder()
+            .width(texSize)
+            .height(texSize)
+            .levels(levels)
+            .sampler(Texture.Sampler.SAMPLER_2D)
+            .format(if (srgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8)
+            .usage(Texture.Usage.SAMPLEABLE or Texture.Usage.UPLOADABLE)
+            .build(engine)
+
+        var currentDim = texSize
+        var currentBytes = rgbaBytes
+        for (level in 0 until levels) {
+            val expectedLen = currentDim * currentDim * 4
+            val buf = ByteBuffer.allocateDirect(expectedLen).order(ByteOrder.nativeOrder())
+            buf.put(currentBytes, 0, minOf(currentBytes.size, expectedLen))
+            buf.rewind()
+            val pbd = Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE)
+            tex.setImage(engine, level, pbd)
+
+            if (currentDim > 1) {
+                val nextDim = currentDim / 2
+                val nextBytes = ByteArray(nextDim * nextDim * 4)
+                for (ny in 0 until nextDim) {
+                    val sy = ny * 2
+                    for (nx in 0 until nextDim) {
+                        val sx = nx * 2
+                        val i00 = (sy * currentDim + sx) * 4
+                        val i10 = (sy * currentDim + sx + 1) * 4
+                        val i01 = ((sy + 1) * currentDim + sx) * 4
+                        val i11 = ((sy + 1) * currentDim + sx + 1) * 4
+                        val outIdx = (ny * nextDim + nx) * 4
+                        for (c in 0 until 4) {
+                            val sum = (currentBytes[i00 + c].toInt() and 0xFF) +
+                                (currentBytes[i10 + c].toInt() and 0xFF) +
+                                (currentBytes[i01 + c].toInt() and 0xFF) +
+                                (currentBytes[i11 + c].toInt() and 0xFF)
+                            nextBytes[outIdx + c] = (sum ushr 2).toByte()
+                        }
+                    }
+                }
+                currentBytes = nextBytes
+                currentDim = nextDim
+            }
+        }
+        return tex
+    }
+
     private fun rxDeg(rad: Float): Float = (rad * (180.0 / PI)).toFloat()
 }

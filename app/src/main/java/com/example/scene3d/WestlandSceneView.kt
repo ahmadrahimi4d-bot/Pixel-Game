@@ -35,6 +35,7 @@ import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
 import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
@@ -78,6 +79,12 @@ private object WestlandFilamentBoot {
     }
 }
 
+private data class WestlandPreparedAssets(
+    val terrainGlb: ByteBuffer,
+    val moteGlb: ByteBuffer,
+    val terrainPbr: WestlandTerrainGlbBuilder.TerrainPbrMaps,
+)
+
 private object WestlandGlbCache {
     @Volatile
     private var cachedTerrainBytes: ByteArray? = null
@@ -85,13 +92,18 @@ private object WestlandGlbCache {
     @Volatile
     private var cachedMoteBytes: ByteArray? = null
 
-    fun getOrBuild(): Pair<ByteBuffer, ByteBuffer> {
+    @Volatile
+    private var cachedTerrainPbr: WestlandTerrainGlbBuilder.TerrainPbrMaps? = null
+
+    fun getOrBuild(): WestlandPreparedAssets {
         var tBytes = cachedTerrainBytes
         var mBytes = cachedMoteBytes
-        if (tBytes == null || mBytes == null) {
+        var pbr = cachedTerrainPbr
+        if (tBytes == null || mBytes == null || pbr == null) {
             synchronized(this) {
                 tBytes = cachedTerrainBytes
                 mBytes = cachedMoteBytes
+                pbr = cachedTerrainPbr
                 if (tBytes == null) {
                     val buf = WestlandTerrainGlbBuilder.buildTerrainGlb(gridResolution = 112)
                     tBytes = ByteArray(buf.remaining()).also { buf.get(it) }
@@ -102,9 +114,17 @@ private object WestlandGlbCache {
                     mBytes = ByteArray(buf.remaining()).also { buf.get(it) }
                     cachedMoteBytes = mBytes
                 }
+                if (pbr == null) {
+                    pbr = WestlandTerrainGlbBuilder.generateTerrainPbrMaps(size = 512)
+                    cachedTerrainPbr = pbr
+                }
             }
         }
-        return toDirectBuffer(tBytes!!) to toDirectBuffer(mBytes!!)
+        return WestlandPreparedAssets(
+            terrainGlb = toDirectBuffer(tBytes!!),
+            moteGlb = toDirectBuffer(mBytes!!),
+            terrainPbr = pbr!!,
+        )
     }
 
     private fun toDirectBuffer(bytes: ByteArray): ByteBuffer =
@@ -116,10 +136,10 @@ private object WestlandGlbCache {
 
 /**
  * Brand-new Westland-Survival-inspired 3D Filament base stage:
- * - Elevated ~46-degree 3/4 isometric camera (tight 35 deg FOV) over undulating PBR terrain
+ * - Elevated ~47-degree 3/4 isometric camera (38 deg FOV) over undulating PBR terrain
  * - Dual-scale seamless soil/moss/pebble ground with real normal & roughness lighting
  * - Real-world synchronized 24-hour Day/Night cycle (dawn, day, golden dusk, readable moonlit night)
- * - Soft exponential depth/height fog and gentle ambient forest motes
+ * - Soft exponential depth fog and gentle ambient forest motes
  */
 @Composable
 fun WestlandSceneView(
@@ -145,15 +165,15 @@ fun WestlandSceneView(
     val latestPerfCb by rememberUpdatedState(onPerfStats)
     val latestDayNightCb by rememberUpdatedState(onDayNightState)
 
-    var glbPair by remember { mutableStateOf<Pair<ByteBuffer, ByteBuffer>?>(null) }
+    var preparedAssets by remember { mutableStateOf<WestlandPreparedAssets?>(null) }
     LaunchedEffect(Unit) {
-        glbPair = withContext(Dispatchers.Default) {
+        preparedAssets = withContext(Dispatchers.Default) {
             WestlandGlbCache.getOrBuild()
         }
     }
 
-    val readyPair = glbPair
-    if (readyPair == null) {
+    val readyAssets = preparedAssets
+    if (readyAssets == null) {
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -167,8 +187,9 @@ fun WestlandSceneView(
             WestlandFilamentBoot.ensureInit()
             WestlandSceneHost(
                 appContext = context.applicationContext,
-                terrainGlb = readyPair.first,
-                moteGlb = readyPair.second,
+                terrainGlb = readyAssets.terrainGlb,
+                moteGlb = readyAssets.moteGlb,
+                terrainPbr = readyAssets.terrainPbr,
             )
         }.onFailure { err ->
             Log.e("WestlandSceneView", "Failed to initialize Filament 3D scene host", err)
@@ -241,6 +262,7 @@ private class WestlandSceneHost(
     private val appContext: Context,
     terrainGlb: ByteBuffer,
     moteGlb: ByteBuffer,
+    terrainPbr: WestlandTerrainGlbBuilder.TerrainPbrMaps,
 ) {
     private val engine: Engine = Engine.create()
     private val renderer: Renderer = engine.createRenderer()
@@ -261,6 +283,9 @@ private class WestlandSceneHost(
     private var skyboxTex: Texture? = null
     private var indirectLight: IndirectLight? = null
     private var reflectionTex: Texture? = null
+    private var terrainAlbedoTex: Texture? = null
+    private var terrainNormalTex: Texture? = null
+    private var terrainRoughnessTex: Texture? = null
     private var colorGrading: ColorGrading? = null
     private var sunEntity: Int = 0
 
@@ -384,7 +409,7 @@ private class WestlandSceneHost(
     init {
         configureView()
         setupSunLight()
-        loadTerrain(terrainGlb)
+        loadTerrain(terrainGlb, terrainPbr)
         loadMotes(moteGlb)
         stepAtmosphere(forceCubemap = true)
         stepCamera(0f)
@@ -431,10 +456,55 @@ private class WestlandSceneHost(
         scene.addEntity(sunEntity)
     }
 
-    private fun loadTerrain(terrainGlb: ByteBuffer) {
+    private fun loadTerrain(
+        terrainGlb: ByteBuffer,
+        terrainPbr: WestlandTerrainGlbBuilder.TerrainPbrMaps,
+    ) {
         val asset = assetLoader.createAsset(terrainGlb) ?: return
         resourceLoader.loadResources(asset)
         asset.releaseSourceData()
+
+        val albTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.albedoRgba, srgb = true)
+        val nrmTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.normalRgba, srgb = false)
+        val mrTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.metallicRoughnessRgba, srgb = false)
+        terrainAlbedoTex = albTex
+        terrainNormalTex = nrmTex
+        terrainRoughnessTex = mrTex
+
+        val repeatSampler = TextureSampler(
+            TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
+            TextureSampler.MagFilter.LINEAR,
+            TextureSampler.WrapMode.REPEAT,
+        ).apply {
+            anisotropy = 4.0f
+        }
+
+        val matInstances = asset.instance?.materialInstances ?: emptyArray()
+        for (mi in matInstances) {
+            val mat = mi.material
+            if (mat.hasParameter("baseColorMap")) {
+                mi.setParameter("baseColorMap", albTex, repeatSampler)
+            }
+            if (mat.hasParameter("baseColorIndex")) {
+                mi.setParameter("baseColorIndex", 0)
+            }
+            if (mat.hasParameter("normalMap")) {
+                mi.setParameter("normalMap", nrmTex, repeatSampler)
+            }
+            if (mat.hasParameter("normalIndex")) {
+                mi.setParameter("normalIndex", 0)
+            }
+            if (mat.hasParameter("normalScale")) {
+                mi.setParameter("normalScale", 1.15f)
+            }
+            if (mat.hasParameter("metallicRoughnessMap")) {
+                mi.setParameter("metallicRoughnessMap", mrTex, repeatSampler)
+            }
+            if (mat.hasParameter("metallicRoughnessIndex")) {
+                mi.setParameter("metallicRoughnessIndex", 0)
+            }
+        }
+
         val entities = asset.entities
         val rm = engine.renderableManager
         for (entity in entities) {
@@ -748,6 +818,9 @@ private class WestlandSceneHost(
         skyboxTex?.let { engine.destroyTexture(it) }
         indirectLight?.let { engine.destroyIndirectLight(it) }
         reflectionTex?.let { engine.destroyTexture(it) }
+        terrainAlbedoTex?.let { engine.destroyTexture(it) }
+        terrainNormalTex?.let { engine.destroyTexture(it) }
+        terrainRoughnessTex?.let { engine.destroyTexture(it) }
         colorGrading?.let { engine.destroyColorGrading(it) }
 
         engine.destroyRenderer(renderer)
