@@ -688,6 +688,13 @@ class ExampleRobolectricTest {
     assertTrue(glb.remaining() > 10_000)
     assertEquals(0x46546C67, glb.getInt(0))
     assertEquals(2, glb.getInt(4))
+    assertEquals(glb.remaining(), glb.getInt(8))
+
+    val moteGlb = com.example.scene3d.WestlandTerrainGlbBuilder.buildMoteGlb()
+    assertTrue(moteGlb.remaining() > 256)
+    assertEquals(0x46546C67, moteGlb.getInt(0))
+    assertEquals(2, moteGlb.getInt(4))
+    assertEquals(moteGlb.remaining(), moteGlb.getInt(8))
   }
 
   @Test

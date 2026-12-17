@@ -169,9 +169,9 @@ object WestlandTerrainGlbBuilder {
 
                 // Gentle outer forest canopy shadow vignette toward the fog perimeter
                 val edgeShade = 1f - (rEdge * rEdge * 0.34f)
-                colors[t4] = (cr * edgeShade).coerceIn(0.25f, 1.25f)
-                colors[t4 + 1] = (cg * edgeShade).coerceIn(0.25f, 1.25f)
-                colors[t4 + 2] = (cb * edgeShade).coerceIn(0.25f, 1.25f)
+                colors[t4] = (cr * edgeShade).coerceIn(0.22f, 1.0f)
+                colors[t4 + 1] = (cg * edgeShade).coerceIn(0.22f, 1.0f)
+                colors[t4 + 2] = (cb * edgeShade).coerceIn(0.22f, 1.0f)
                 colors[t4 + 3] = 1.0f
 
                 vIdx++

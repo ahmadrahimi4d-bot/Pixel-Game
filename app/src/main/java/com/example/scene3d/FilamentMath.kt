@@ -63,10 +63,11 @@ object FilamentMath {
         isSkybox: Boolean,
         baseSize: Int = 32,
     ): Texture {
-        val levels = 6 // 32, 16, 8, 4, 2, 1
+        val texSize = Integer.highestOneBit(baseSize.coerceIn(8, 128))
+        val levels = if (isSkybox) 1 else (31 - Integer.numberOfLeadingZeros(texSize) + 1)
         val tex = Texture.Builder()
-            .width(baseSize)
-            .height(baseSize)
+            .width(texSize)
+            .height(texSize)
             .levels(levels)
             .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
             .format(Texture.InternalFormat.RGBA8)
@@ -87,9 +88,10 @@ object FilamentMath {
         val key = state.keyLightColor
         val night = state.nightFactor
 
+        val maxRoughDenom = (levels - 1).coerceAtLeast(1).toFloat()
         for (level in 0 until levels) {
-            val dim = max(1, baseSize shr level)
-            val roughness = level.toFloat() / (levels - 1).toFloat()
+            val dim = max(1, texSize shr level)
+            val roughness = level.toFloat() / maxRoughDenom
             val faceBytes = dim * dim * 4
             val buf = ByteBuffer.allocateDirect(faceBytes * 6).order(ByteOrder.nativeOrder())
             val offsets = IntArray(6) { it * faceBytes }
@@ -141,6 +143,7 @@ object FilamentMath {
             }
             buf.rewind()
             val pbd = Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE)
+            @Suppress("DEPRECATION")
             tex.setImage(engine, level, pbd, offsets)
         }
         return tex

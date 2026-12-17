@@ -1,6 +1,7 @@
 package com.example.scene3d
 
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceView
@@ -34,6 +35,7 @@ import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
+import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.android.DisplayHelper
@@ -160,13 +162,27 @@ fun WestlandSceneView(
         return
     }
 
-    val host = remember {
-        WestlandFilamentBoot.ensureInit()
-        WestlandSceneHost(
-            appContext = context.applicationContext,
-            terrainGlb = readyPair.first,
-            moteGlb = readyPair.second,
+    val hostResult = remember {
+        runCatching {
+            WestlandFilamentBoot.ensureInit()
+            WestlandSceneHost(
+                appContext = context.applicationContext,
+                terrainGlb = readyPair.first,
+                moteGlb = readyPair.second,
+            )
+        }.onFailure { err ->
+            Log.e("WestlandSceneView", "Failed to initialize Filament 3D scene host", err)
+        }
+    }
+
+    val host = hostResult.getOrNull()
+    if (host == null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color(0xFF0E181D)),
         )
+        return
     }
 
     DisposableEffect(lifecycleOwner, host) {
@@ -249,9 +265,11 @@ private class WestlandSceneHost(
     private var sunEntity: Int = 0
 
     private val loadedAssets = mutableListOf<FilamentAsset>()
+    private val sceneAssetEntities = mutableListOf<IntArray>()
     private val moteSeeds = ArrayList<MoteSeed>(32)
     private val moteRoots = ArrayList<Int>(32)
     private var motesHidden = false
+    private var lastReportedMinute = -1
 
     private val mWork = FloatArray(16)
     private val mProj = FloatArray(16)
@@ -314,15 +332,21 @@ private class WestlandSceneHost(
             lastFrameNanos = frameTimeNanos
             elapsedSec += dt
 
-            stepCamera(dt)
-            stepAtmosphere()
-            stepMotes()
+            try {
+                stepCamera(dt)
+                stepAtmosphere()
+                stepMotes()
 
-            val sc = swapChain ?: return
-            if (!uiHelper.isReadyToRender) return
-            if (renderer.beginFrame(sc, frameTimeNanos)) {
-                renderer.render(view)
-                renderer.endFrame()
+                val sc = swapChain ?: return
+                if (!uiHelper.isReadyToRender) return
+                if (renderer.beginFrame(sc, frameTimeNanos)) {
+                    renderer.render(view)
+                    renderer.endFrame()
+                }
+            } catch (t: Throwable) {
+                Log.e("WestlandSceneView", "Error rendering Westland frame", t)
+                pause()
+                return
             }
 
             hudAccumSec += dt
@@ -382,7 +406,7 @@ private class WestlandSceneHost(
             strength = 0.07f
         }
         colorGrading = ColorGrading.Builder()
-            .toneMapping(ColorGrading.ToneMapping.ACES)
+            .toneMapper(ToneMapper.ACES())
             .build(engine)
         view.colorGrading = colorGrading
     }
@@ -396,9 +420,12 @@ private class WestlandSceneHost(
             .castShadows(true)
             .shadowOptions(
                 LightManager.ShadowOptions().apply {
-                    mapSize = 2048
+                    mapSize = 1024
                     shadowCascades = 2
-                    cascadeSplitPositions = floatArrayOf(0.32f)
+                    cascadeSplitPositions = floatArrayOf(0.32f, 0.58f, 0.85f)
+                    shadowNearHint = 2.0f
+                    shadowFarHint = 55.0f
+                    maxShadowDistance = 38.0f
                 }
             )
             .build(engine, sunEntity)
@@ -409,7 +436,9 @@ private class WestlandSceneHost(
         val asset = assetLoader.createAsset(terrainGlb) ?: return
         resourceLoader.loadResources(asset)
         asset.releaseSourceData()
-        scene.addEntities(asset.entities)
+        val entities = asset.entities
+        scene.addEntities(entities)
+        sceneAssetEntities.add(entities)
         loadedAssets.add(asset)
     }
 
@@ -424,7 +453,9 @@ private class WestlandSceneHost(
         val rng = Random(4049)
         for (i in 0 until count) {
             val inst = instances[i] ?: continue
-            scene.addEntities(inst.entities)
+            val entities = inst.entities
+            scene.addEntities(entities)
+            sceneAssetEntities.add(entities)
             moteRoots.add(inst.root)
             moteSeeds.add(
                 MoteSeed(
@@ -498,7 +529,11 @@ private class WestlandSceneHost(
     private fun stepAtmosphere(forceCubemap: Boolean = false) {
         val hour = RealTimeDayNightCycle.resolveHour(inTimeOverride)
         val state = RealTimeDayNightCycle.evaluate(hour)
-        dayNightCallback(state)
+        val minuteBucket = (hour * 60f).toInt()
+        if (forceCubemap || minuteBucket != lastReportedMinute) {
+            lastReportedMinute = minuteBucket
+            dayNightCallback(state)
+        }
 
         val lm = engine.lightManager
         val li = lm.getInstance(sunEntity)
@@ -542,13 +577,19 @@ private class WestlandSceneHost(
         val oldIbl = indirectLight
         val oldRefTex = reflectionTex
 
-        val nextSkyTex = FilamentMath.createAtmosphereCubemap(engine, state, isSkybox = true, baseSize = 24)
+        val nextSkyTex = FilamentMath.createAtmosphereCubemap(engine, state, isSkybox = true, baseSize = 32)
         val nextSkybox = Skybox.Builder().environment(nextSkyTex).build(engine)
         scene.skybox = nextSkybox
 
-        val nextRefTex = FilamentMath.createAtmosphereCubemap(engine, state, isSkybox = false, baseSize = 24)
+        val nextRefTex = FilamentMath.createAtmosphereCubemap(engine, state, isSkybox = false, baseSize = 32)
+        val diffuseIr = floatArrayOf(
+            (state.iblSkyTopColor[0] * 0.45f + state.iblHorizonColor[0] * 0.40f + state.iblGroundColor[0] * 0.15f),
+            (state.iblSkyTopColor[1] * 0.45f + state.iblHorizonColor[1] * 0.40f + state.iblGroundColor[1] * 0.15f),
+            (state.iblSkyTopColor[2] * 0.45f + state.iblHorizonColor[2] * 0.40f + state.iblGroundColor[2] * 0.15f),
+        )
         val nextIbl = IndirectLight.Builder()
             .reflections(nextRefTex)
+            .irradiance(1, diffuseIr)
             .intensity(state.iblIntensity)
             .build(engine)
         scene.indirectLight = nextIbl
@@ -678,8 +719,11 @@ private class WestlandSceneHost(
         }
         swapChain = null
 
+        for (entities in sceneAssetEntities) {
+            scene.removeEntities(entities)
+        }
+        sceneAssetEntities.clear()
         for (asset in loadedAssets) {
-            scene.removeEntities(asset.entities)
             assetLoader.destroyAsset(asset)
         }
         loadedAssets.clear()
