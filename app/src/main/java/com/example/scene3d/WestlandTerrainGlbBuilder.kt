@@ -198,11 +198,11 @@ object WestlandTerrainGlbBuilder {
             }
         }
 
-        // Embed lightweight 1x1 stub PNGs so gltfio UbershaderProvider enables baseColor/normal/roughness slots;
-        // WestlandSceneView then binds high-resolution CPU-mipmapped 512x512 RGBA textures directly.
-        val stubWhite = encodePixelsToPng(intArrayOf(0xFFFFFFFF.toInt()), 1, 1)
-        val stubFlatNormal = encodePixelsToPng(intArrayOf(0xFF8080FF.toInt()), 1, 1)
-        val stubRough = encodePixelsToPng(intArrayOf(0xFF00EB00.toInt()), 1, 1)
+        // Embed lightweight 4x4 RGBA stub PNGs with LINEAR filter so ResourceLoader loads cleanly without
+        // invoking glGenerateMipmap; WestlandSceneView then binds our 512x512 CPU-mipmapped textures.
+        val stubWhite = encodePixelsToPng(IntArray(16) { 0xFFFFFFFF.toInt() }, 4, 4)
+        val stubFlatNormal = encodePixelsToPng(IntArray(16) { 0xFF8080FF.toInt() }, 4, 4)
+        val stubRough = encodePixelsToPng(IntArray(16) { 0xFF00EB00.toInt() }, 4, 4)
 
         return packGlb(
             positions = positions,
@@ -529,7 +529,7 @@ object WestlandTerrainGlbBuilder {
                 JSONArray().put(
                     JSONObject()
                         .put("magFilter", 9729) // LINEAR
-                        .put("minFilter", 9987) // LINEAR_MIPMAP_LINEAR
+                        .put("minFilter", 9729) // LINEAR (no glGenerateMipmap on placeholder)
                         .put("wrapS", 10497)    // REPEAT
                         .put("wrapT", 10497),
                 ),
@@ -562,7 +562,7 @@ object WestlandTerrainGlbBuilder {
                                 put("metallicRoughnessTexture", JSONObject().put("index", 2))
                             },
                         )
-                        put("normalTexture", JSONObject().put("index", 1).put("scale", 1.05))
+                        put("normalTexture", JSONObject().put("index", 1).put("scale", 1.15))
                     },
                 ),
             )

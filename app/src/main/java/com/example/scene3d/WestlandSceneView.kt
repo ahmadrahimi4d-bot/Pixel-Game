@@ -30,6 +30,7 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.Filament
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
+import com.google.android.filament.Material
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
@@ -168,7 +169,9 @@ fun WestlandSceneView(
     var preparedAssets by remember { mutableStateOf<WestlandPreparedAssets?>(null) }
     LaunchedEffect(Unit) {
         preparedAssets = withContext(Dispatchers.Default) {
-            WestlandGlbCache.getOrBuild()
+            runCatching { WestlandGlbCache.getOrBuild() }
+                .onFailure { Log.e("WestlandSceneView", "Failed to prepare Westland 3D assets", it) }
+                .getOrNull()
         }
     }
 
@@ -460,13 +463,14 @@ private class WestlandSceneHost(
         terrainGlb: ByteBuffer,
         terrainPbr: WestlandTerrainGlbBuilder.TerrainPbrMaps,
     ) {
-        val asset = assetLoader.createAsset(terrainGlb) ?: return
+        val terrainBuf = terrainGlb.duplicate().apply { rewind() }
+        val asset = assetLoader.createAsset(terrainBuf) ?: return
         resourceLoader.loadResources(asset)
         asset.releaseSourceData()
 
-        val albTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.albedoRgba, srgb = true)
-        val nrmTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.normalRgba, srgb = false)
-        val mrTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.metallicRoughnessRgba, srgb = false)
+        val albTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.albedoRgba, linearizeSrgb = true)
+        val nrmTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.normalRgba, linearizeSrgb = false)
+        val mrTex = FilamentMath.createMipmappedTexture2D(engine, terrainPbr.size, terrainPbr.metallicRoughnessRgba, linearizeSrgb = false)
         terrainAlbedoTex = albTex
         terrainNormalTex = nrmTex
         terrainRoughnessTex = mrTex
@@ -475,33 +479,22 @@ private class WestlandSceneHost(
             TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
             TextureSampler.MagFilter.LINEAR,
             TextureSampler.WrapMode.REPEAT,
-        ).apply {
-            anisotropy = 4.0f
-        }
+        )
 
         val matInstances = asset.instance?.materialInstances ?: emptyArray()
         for (mi in matInstances) {
-            val mat = mi.material
-            if (mat.hasParameter("baseColorMap")) {
+            val samplerNames = mi.material.parameters
+                .filter { it.type == Material.Parameter.Type.SAMPLER_2D }
+                .map { it.name }
+                .toSet()
+            if ("baseColorMap" in samplerNames) {
                 mi.setParameter("baseColorMap", albTex, repeatSampler)
             }
-            if (mat.hasParameter("baseColorIndex")) {
-                mi.setParameter("baseColorIndex", 0)
-            }
-            if (mat.hasParameter("normalMap")) {
+            if ("normalMap" in samplerNames) {
                 mi.setParameter("normalMap", nrmTex, repeatSampler)
             }
-            if (mat.hasParameter("normalIndex")) {
-                mi.setParameter("normalIndex", 0)
-            }
-            if (mat.hasParameter("normalScale")) {
-                mi.setParameter("normalScale", 1.15f)
-            }
-            if (mat.hasParameter("metallicRoughnessMap")) {
+            if ("metallicRoughnessMap" in samplerNames) {
                 mi.setParameter("metallicRoughnessMap", mrTex, repeatSampler)
-            }
-            if (mat.hasParameter("metallicRoughnessIndex")) {
-                mi.setParameter("metallicRoughnessIndex", 0)
             }
         }
 
@@ -522,7 +515,8 @@ private class WestlandSceneHost(
     private fun loadMotes(moteGlb: ByteBuffer) {
         val count = 32
         val instances = arrayOfNulls<FilamentInstance>(count)
-        val asset = assetLoader.createInstancedAsset(moteGlb, instances) ?: return
+        val moteBuf = moteGlb.duplicate().apply { rewind() }
+        val asset = assetLoader.createInstancedAsset(moteBuf, instances) ?: return
         resourceLoader.loadResources(asset)
         asset.releaseSourceData()
         loadedAssets.add(asset)

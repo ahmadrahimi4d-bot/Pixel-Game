@@ -150,14 +150,15 @@ object FilamentMath {
     }
 
     /**
-     * Uploads a square power-of-two RGBA8 image and explicitly generates & uploads all mip levels on CPU,
-     * ensuring crisp mipmapped rendering across every Android GPU/emulator without glGenerateMipmap issues.
+     * Uploads a square power-of-two RGBA8 image and explicitly generates & uploads all mip levels on CPU.
+     * When [linearizeSrgb] is true, converts sRGB input bytes into linear light before downsampling
+     * and uploads as standard RGBA8 so GPU sampling matches glTF linear color space on every driver.
      */
     fun createMipmappedTexture2D(
         engine: Engine,
         size: Int,
         rgbaBytes: ByteArray,
-        srgb: Boolean,
+        linearizeSrgb: Boolean,
     ): Texture {
         val texSize = Integer.highestOneBit(size.coerceIn(16, 1024))
         val levels = 31 - Integer.numberOfLeadingZeros(texSize) + 1
@@ -166,23 +167,44 @@ object FilamentMath {
             .height(texSize)
             .levels(levels)
             .sampler(Texture.Sampler.SAMPLER_2D)
-            .format(if (srgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8)
-            .usage(Texture.Usage.SAMPLEABLE or Texture.Usage.UPLOADABLE)
+            .format(Texture.InternalFormat.RGBA8)
+            .usage(Texture.Usage.DEFAULT)
             .build(engine)
 
+        val pixelCount = texSize * texSize
+        var currentFloats = FloatArray(pixelCount * 4)
+        for (i in 0 until pixelCount) {
+            val p4 = i * 4
+            val r = (rgbaBytes.getOrElse(p4) { 0 }.toInt() and 0xFF) / 255f
+            val g = (rgbaBytes.getOrElse(p4 + 1) { 0 }.toInt() and 0xFF) / 255f
+            val b = (rgbaBytes.getOrElse(p4 + 2) { 0 }.toInt() and 0xFF) / 255f
+            val a = (rgbaBytes.getOrElse(p4 + 3) { 255.toByte() }.toInt() and 0xFF) / 255f
+            if (linearizeSrgb) {
+                currentFloats[p4] = r.pow(2.2f)
+                currentFloats[p4 + 1] = g.pow(2.2f)
+                currentFloats[p4 + 2] = b.pow(2.2f)
+            } else {
+                currentFloats[p4] = r
+                currentFloats[p4 + 1] = g
+                currentFloats[p4 + 2] = b
+            }
+            currentFloats[p4 + 3] = a
+        }
+
         var currentDim = texSize
-        var currentBytes = rgbaBytes
         for (level in 0 until levels) {
             val expectedLen = currentDim * currentDim * 4
             val buf = ByteBuffer.allocateDirect(expectedLen).order(ByteOrder.nativeOrder())
-            buf.put(currentBytes, 0, minOf(currentBytes.size, expectedLen))
+            for (k in 0 until expectedLen) {
+                buf.put((currentFloats[k].coerceIn(0f, 1f) * 255f + 0.5f).toInt().coerceIn(0, 255).toByte())
+            }
             buf.rewind()
             val pbd = Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE)
             tex.setImage(engine, level, pbd)
 
             if (currentDim > 1) {
                 val nextDim = currentDim / 2
-                val nextBytes = ByteArray(nextDim * nextDim * 4)
+                val nextFloats = FloatArray(nextDim * nextDim * 4)
                 for (ny in 0 until nextDim) {
                     val sy = ny * 2
                     for (nx in 0 until nextDim) {
@@ -193,15 +215,16 @@ object FilamentMath {
                         val i11 = ((sy + 1) * currentDim + sx + 1) * 4
                         val outIdx = (ny * nextDim + nx) * 4
                         for (c in 0 until 4) {
-                            val sum = (currentBytes[i00 + c].toInt() and 0xFF) +
-                                (currentBytes[i10 + c].toInt() and 0xFF) +
-                                (currentBytes[i01 + c].toInt() and 0xFF) +
-                                (currentBytes[i11 + c].toInt() and 0xFF)
-                            nextBytes[outIdx + c] = (sum ushr 2).toByte()
+                            nextFloats[outIdx + c] = 0.25f * (
+                                currentFloats[i00 + c] +
+                                    currentFloats[i10 + c] +
+                                    currentFloats[i01 + c] +
+                                    currentFloats[i11 + c]
+                                )
                         }
                     }
                 }
-                currentBytes = nextBytes
+                currentFloats = nextFloats
                 currentDim = nextDim
             }
         }
