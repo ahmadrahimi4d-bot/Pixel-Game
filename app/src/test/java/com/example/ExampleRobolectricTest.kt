@@ -6,10 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.GameRepository
 import com.example.data.PlayerProfileDoc
@@ -659,5 +663,87 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("prologue_skip_button").performClick()
     composeRule.waitForIdle()
     assertEquals(2, completedCount)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `westland day-night cycle maps real hours to readable lighting and terrain glb builds cleanly`() {
+    val dawn = com.example.scene3d.RealTimeDayNightCycle.evaluate(6.25f)
+    val day = com.example.scene3d.RealTimeDayNightCycle.evaluate(12.5f)
+    val dusk = com.example.scene3d.RealTimeDayNightCycle.evaluate(18.25f)
+    val night = com.example.scene3d.RealTimeDayNightCycle.evaluate(23.0f)
+
+    assertEquals(com.example.scene3d.DayNightPhase.DAWN, dawn.phase)
+    assertEquals(com.example.scene3d.DayNightPhase.DAY, day.phase)
+    assertEquals(com.example.scene3d.DayNightPhase.DUSK, dusk.phase)
+    assertEquals(com.example.scene3d.DayNightPhase.NIGHT, night.phase)
+    assertTrue("Night light must remain readable for gameplay", night.keyLightIntensity >= 25_000f)
+    assertTrue("Day light must be brighter than night", day.keyLightIntensity > night.keyLightIntensity)
+    assertEquals("۲۳:۰۰", com.example.scene3d.RealTimeDayNightCycle.formatPersianClock(23.0f))
+
+    // Terrain center stays nearly flat for future base/landmarks
+    assertEquals(0f, com.example.scene3d.WestlandTerrainField.heightAt(0f, 0f), 0.10f)
+
+    val glb = com.example.scene3d.WestlandTerrainGlbBuilder.buildTerrainGlb(gridResolution = 48)
+    assertTrue(glb.remaining() > 10_000)
+    assertEquals(0x46546C67, glb.getInt(0))
+    assertEquals(2, glb.getInt(4))
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `hud shows real fresh profile stats without hardcoded preview values and settings tests day-night override`() = runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = GameRepository(context, cloudSyncEnabled = false)
+    repo.ensureInitialProfile("پیکسل").getOrThrow()
+    repo.updateProfile(mapOf("prologueSeen" to true)).getOrThrow()
+    val vm = GameViewModel(GameRepository.LOCAL_USER_ID, "پیکسل", repo)
+    vm.enterGameFromMenu()
+
+    val freshProfile = PlayerProfileDoc(
+      id = GameRepository.LOCAL_USER_ID,
+      userId = GameRepository.LOCAL_USER_ID,
+      displayName = "پیکسل",
+      level = 1L,
+      xp = 0L,
+      hp = 100.0,
+      maxHp = 100.0,
+      prologueSeen = true,
+    )
+
+    composeRule.setContent {
+      PixelGameTheme {
+        val settings by vm.uiSettings.collectAsStateWithLifecycle()
+        GameHudScreen(
+          profile = freshProfile,
+          settings = settings,
+          viewModel = vm,
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+    // Real fresh profile: 100 / 100 HP and Level 1 (no fake HP 78 or fake level 5 or fake target "گراز وحشی")
+    composeRule.onAllNodesWithText("100 / 100", useUnmergedTree = true).onFirst().assertIsDisplayed()
+    composeRule.onAllNodesWithText("۱", useUnmergedTree = true).onFirst().assertIsDisplayed()
+    composeRule.onNodeWithText("گراز وحشی").assertDoesNotExist()
+    composeRule.onNodeWithText("78 / 100").assertDoesNotExist()
+
+    // Open Settings -> scroll to temporary Day/Night preview slider, adjust, verify persistence, then reset
+    composeRule.onNodeWithTag("hud_settings_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("settings_temp_time_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_temp_time_slider").performSemanticsAction(
+      androidx.compose.ui.semantics.SemanticsActions.SetProgress
+    ) { it(22.5f) }
+    composeRule.waitForIdle()
+    assertEquals(22.5f, vm.uiSettings.value.timeOfDayOverrideHours ?: -1f, 0.01f)
+    assertEquals(22.5f, repo.loadTempTimeOverrideHours() ?: -1f, 0.01f)
+
+    // Reset button restores real-time sync (null)
+    composeRule.onNodeWithTag("settings_temp_time_reset_button").performClick()
+    composeRule.waitForIdle()
+    assertEquals(null, vm.uiSettings.value.timeOfDayOverrideHours)
   }
 }

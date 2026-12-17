@@ -40,6 +40,7 @@ data class GameUiSettings(
     val hapticsEnabled: Boolean = true,
     val ambientParticles: Boolean = true,
     val hudOpacity: Float = 0.92f,
+    val timeOfDayOverrideHours: Float? = null,
 )
 
 data class HudWeaponSlot(
@@ -94,6 +95,7 @@ class GameViewModel(
             hapticsEnabled = repository.loadHapticsEnabled(),
             ambientParticles = repository.loadAmbientParticles(),
             hudOpacity = repository.loadHudOpacity(),
+            timeOfDayOverrideHours = repository.loadTempTimeOverrideHours(),
         )
     )
     val uiSettings: StateFlow<GameUiSettings> = _uiSettings.asStateFlow()
@@ -280,12 +282,16 @@ class GameViewModel(
     }
 
     fun updateUiSettings(next: GameUiSettings) {
-        val clamped = next.copy(hudOpacity = next.hudOpacity.coerceIn(0.45f, 1.0f))
+        val clamped = next.copy(
+            hudOpacity = next.hudOpacity.coerceIn(0.45f, 1.0f),
+            timeOfDayOverrideHours = next.timeOfDayOverrideHours?.coerceIn(0f, 23.95f),
+        )
         _uiSettings.value = clamped
         repository.saveUiPreferences(
             hapticsEnabled = clamped.hapticsEnabled,
             ambientParticles = clamped.ambientParticles,
             hudOpacity = clamped.hudOpacity,
+            timeOfDayOverrideHours = clamped.timeOfDayOverrideHours,
         )
     }
 

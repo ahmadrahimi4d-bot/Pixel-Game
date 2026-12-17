@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -27,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,9 +48,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.R
+import com.example.data.GameRepository
 import com.example.data.PlayerProfileDoc
 import com.example.game.ShopSubTab
+import com.example.scene3d.AtmosphereLightingState
+import com.example.scene3d.RealTimeDayNightCycle
+import com.example.scene3d.ScenePerfStats
+import com.example.scene3d.WestlandSceneView
 import com.example.ui.components.HudActionCluster
 import com.example.ui.components.HudAttackMode
 import com.example.ui.components.HudAutoToggleButton
@@ -60,45 +66,67 @@ import com.example.ui.components.HudPlayerStatusCluster
 import com.example.ui.components.HudRadarMinimap
 import com.example.ui.components.HudTargetHealthBar
 import com.example.ui.components.HudVipBadge
+import com.example.ui.components.toPersianDigits
+import com.example.ui.theme.CyanEnergy
 import com.example.ui.theme.HudIvory
 import com.example.ui.theme.VazirmatnFontFamily
 import com.example.viewmodel.GameUiSettings
 import com.example.viewmodel.GameViewModel
 
+private fun isRobolectricRuntime(): Boolean =
+    Build.FINGERPRINT.equals("robolectric", ignoreCase = true) ||
+        Build.HARDWARE.equals("robolectric", ignoreCase = true)
+
 /**
- * Approved minimal #F1EDE8 Main Gameplay HUD rendered over the sample forest backdrop image
- * (2D sample stage prior to 3D Filament integration) matching `docs/HUD_Main_Screen_Proposal.pdf`.
+ * Approved minimal #F1EDE8 Main Gameplay HUD rendered over the brand-new Westland-style
+ * Filament 3D stage (undulating PBR terrain + 46-deg camera + real-time 24h day/night lighting).
  */
 @Composable
 fun GameHudScreen(
     profile: PlayerProfileDoc,
     settings: GameUiSettings,
     viewModel: GameViewModel,
+    enable3DScene: Boolean = !isRobolectricRuntime(),
 ) {
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
+    val worldSnapshot by viewModel.worldSnapshot.collectAsStateWithLifecycle()
+    val weaponSlots by viewModel.weaponSlots.collectAsStateWithLifecycle()
 
     var activeSubPage by remember { mutableStateOf(GameFullScreenPage.NONE) }
     var activeHubTab by remember { mutableStateOf(CharacterHubTab.BACKPACK) }
     var activeShopSubTab by remember { mutableStateOf(ShopSubTab.FEATURED_VIP) }
     var autoEnabled by remember { mutableStateOf(false) }
     var designGridActive by remember { mutableStateOf(false) }
-    var previewModeIndex by remember { mutableStateOf(0) }
-    var previewDurability by remember { mutableFloatStateOf(0.76f) }
-    var previewTargetHp by remember { mutableFloatStateOf(0.69f) }
+    var perfStats by remember { mutableStateOf(ScenePerfStats()) }
+    var atmosphereState by remember { mutableStateOf<AtmosphereLightingState?>(null) }
 
-    val attackMode = HudAttackMode.entries[previewModeIndex]
-    val (targetNameFa, targetLevel) = when (attackMode) {
-        HudAttackMode.WEAPON, HudAttackMode.FIST -> "گراز وحشی" to 3
-        HudAttackMode.AXE -> "درخت کاج" to null
-        HudAttackMode.PICKAXE -> "سنگ معدن" to null
-        HudAttackMode.SHOVEL -> "تپه خاک" to null
+    val activeSlot = weaponSlots.firstOrNull { it.index == hud.selectedWeaponSlot && it.unlocked }
+        ?: weaponSlots.firstOrNull()
+    val attackMode = when (activeSlot?.weaponId) {
+        "CLUB" -> HudAttackMode.WEAPON
+        "TOOL" -> when (activeSlot.itemId) {
+            "stone_axe" -> HudAttackMode.AXE
+            "stone_pickaxe" -> HudAttackMode.PICKAXE
+            "stone_shovel" -> HudAttackMode.SHOVEL
+            else -> HudAttackMode.WEAPON
+        }
+        else -> HudAttackMode.FIST
+    }
+    val durabilityFraction = if (activeSlot != null && activeSlot.maxDurability > 0L && activeSlot.durability >= 0L) {
+        (activeSlot.durability.toFloat() / activeSlot.maxDurability.toFloat()).coerceIn(0f, 1f)
+    } else {
+        1f
     }
 
-    val isFreshProfile = profile.level == 1L && profile.xp == 0L && profile.hp == 100.0
-    val displayHp = if (isFreshProfile) 78 else profile.hp.toInt().coerceAtLeast(0)
+    val displayHp = profile.hp.toInt().coerceAtLeast(0)
     val displayMaxHp = profile.maxHp.toInt().coerceAtLeast(100)
-    val displayLevel = if (isFreshProfile) 5 else profile.level.toInt().coerceAtLeast(1)
-    val displayXpProgress = if (isFreshProfile) 0.64f else ((profile.xp % 100L) / 100f)
+    val displayLevel = profile.level.toInt().coerceAtLeast(1)
+    val xpNeeded = GameRepository.xpNeededForLevel(profile.level).toFloat().coerceAtLeast(1f)
+    val displayXpProgress = (profile.xp.toFloat() / xpNeeded).coerceIn(0f, 1f)
+
+    val showHandAction = worldSnapshot.nearbyPickup != null ||
+        worldSnapshot.nearbyLandmark != null ||
+        worldSnapshot.nearbyCarcass != null
 
     BackHandler {
         when {
@@ -109,15 +137,28 @@ fun GameHudScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Sample scene backdrop image (non-3D test stage)
-        Image(
-            painter = painterResource(id = R.drawable.img_forest_menu_backdrop),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (enable3DScene) {
+            WestlandSceneView(
+                joystickX = hud.joystickX,
+                joystickY = hud.joystickY,
+                pauseRendering = activeSubPage != GameFullScreenPage.NONE,
+                ambientParticles = settings.ambientParticles,
+                timeOfDayOverrideHours = settings.timeOfDayOverrideHours,
+                onHudSnapshot = { viewModel.updateWorldSnapshot(it) },
+                onPerfStats = { perfStats = it },
+                onDayNightState = { atmosphereState = it },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painterResource(id = R.drawable.img_forest_menu_backdrop),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
-        // Subtle top and bottom edge contrast gradients matching the approved PDF
+        // Subtle top and bottom edge contrast gradients matching the approved HUD spec
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -125,7 +166,7 @@ fun GameHudScreen(
                 .align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color(0x730A0E11), Color.Transparent),
+                        colors = listOf(Color(0x6E0A0E11), Color.Transparent),
                     )
                 ),
         )
@@ -136,7 +177,7 @@ fun GameHudScreen(
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color(0x820A0E11)),
+                        colors = listOf(Color.Transparent, Color(0x7D0A0E11)),
                     )
                 ),
         )
@@ -171,14 +212,53 @@ fun GameHudScreen(
                     modifier = Modifier.align(Alignment.TopStart),
                 )
 
-                // 4: Top-Center Dynamic Target HP Bar
-                HudTargetHealthBar(
-                    targetNameFa = targetNameFa,
-                    targetHpFraction = previewTargetHp,
-                    targetLevel = targetLevel,
-                    scale = scale,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
+                // 4: Top-Center Dynamic Target HP Bar (only shown when a real target is focused)
+                worldSnapshot.focusedResource?.let { focused ->
+                    val frac = if (focused.maxHp > 0) {
+                        (focused.hp.toFloat() / focused.maxHp.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    HudTargetHealthBar(
+                        targetNameFa = focused.titleFa,
+                        targetHpFraction = frac,
+                        targetLevel = focused.level,
+                        scale = scale,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
+
+                // Subtle Debug FPS & Real-Time Day/Night pill (only when no target bar/feedback overlaps)
+                if (BuildConfig.DEBUG && enable3DScene && worldSnapshot.focusedResource == null && hud.feedbackMessage == null) {
+                    val atmo = atmosphereState
+                    val clockLabel = if (atmo != null) {
+                        val clock = RealTimeDayNightCycle.formatPersianClock(atmo.hourOfDay)
+                        "${toPersianDigits(perfStats.fps)} FPS · ${atmo.phase.labelFa} $clock"
+                    } else {
+                        "${toPersianDigits(perfStats.fps)} FPS"
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 2.dp * scale)
+                                .background(Color(0x990B1015), RoundedCornerShape(999.dp))
+                                .border(0.6.dp, CyanEnergy.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                                .testTag("hud_scene_telemetry_pill"),
+                        ) {
+                            Text(
+                                text = clockLabel,
+                                style = TextStyle(
+                                    fontFamily = VazirmatnFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 9.5.sp,
+                                ),
+                                color = HudIvory.copy(alpha = 0.82f),
+                            )
+                        }
+                    }
+                }
 
                 // 5, 6, 7: Top-Right VIP (gold) + Large Radar Minimap + Bare Settings Gear
                 Row(
@@ -197,7 +277,7 @@ fun GameHudScreen(
                     Spacer(modifier = Modifier.width(14.dp * scale))
                     HudRadarMinimap(
                         scale = scale,
-                        onClick = { viewModel.postHudFeedback("نقشه کامل راداری در مرحله بعدی فعال می‌شود") },
+                        onClick = { viewModel.postHudFeedback("نقشه کامل راداری در مراحل بعدی فعال می‌شود") },
                     )
                     Spacer(modifier = Modifier.width(6.dp * scale))
                     HudBareIconButton(
@@ -338,40 +418,34 @@ fun GameHudScreen(
 
                     HudActionCluster(
                         attackMode = attackMode,
-                        durabilityFraction = previewDurability,
-                        showHandButton = true,
+                        durabilityFraction = durabilityFraction,
+                        showHandButton = showHandAction,
                         scale = scale,
                         onAttackTap = {
                             viewModel.triggerAttack(isHeavy = false)
-                            previewTargetHp = if (previewTargetHp > 0.22f) {
-                                (previewTargetHp - 0.14f).coerceAtLeast(0.18f)
-                            } else {
-                                0.90f
-                            }
-                            if (attackMode != HudAttackMode.FIST) {
-                                previewDurability = if (previewDurability > 0.16f) {
-                                    (previewDurability - 0.06f).coerceAtLeast(0.12f)
-                                } else {
-                                    0.92f
-                                }
-                            }
-                            viewModel.postHudFeedback(attackMode.labelFa)
                         },
                         onSwitchWeaponTap = {
-                            previewModeIndex = (previewModeIndex + 1) % HudAttackMode.entries.size
-                            val nextMode = HudAttackMode.entries[previewModeIndex]
-                            previewTargetHp = 0.69f
-                            previewDurability = if (nextMode == HudAttackMode.FIST) 1.0f else 0.76f
-                            viewModel.postHudFeedback("حالت اکشن: ${nextMode.labelFa}")
+                            val unlockedSlots = weaponSlots.filter { it.unlocked }
+                            if (unlockedSlots.size > 1) {
+                                val currentIdx = unlockedSlots.indexOfFirst { it.index == hud.selectedWeaponSlot }
+                                val nextSlot = unlockedSlots[(currentIdx + 1) % unlockedSlots.size]
+                                viewModel.selectWeaponSlot(nextSlot)
+                                viewModel.postHudFeedback("حالت اکشن: ${nextSlot.titleFa}")
+                            } else {
+                                viewModel.postHudFeedback("فقط مشت در دسترس است")
+                            }
                         },
                         onHandTap = {
-                            viewModel.triggerPickup()
-                            viewModel.postHudFeedback("برداشت دستی از محیط")
+                            if (worldSnapshot.nearbyLandmark != null) {
+                                viewModel.interactWithNearbyLandmark()
+                            } else {
+                                viewModel.triggerPickup()
+                            }
                         },
                     )
                 }
 
-                // Subtle non-blocking feedback pill below the target bar
+                // Subtle non-blocking feedback pill below the top-center bar
                 AnimatedVisibility(
                     visible = hud.feedbackMessage != null,
                     enter = fadeIn() + scaleIn(initialScale = 0.95f),
@@ -403,7 +477,7 @@ fun GameHudScreen(
             }
         }
 
-        // Full-screen pages wired to Explorer Notebook (#8) and Settings (#7) (no floating modals)
+        // Full-screen pages wired to Explorer Notebook (#8), Settings (#7), and Backpack Hub (no floating modals)
         AnimatedVisibility(
             visible = activeSubPage != GameFullScreenPage.NONE,
             enter = fadeIn(),

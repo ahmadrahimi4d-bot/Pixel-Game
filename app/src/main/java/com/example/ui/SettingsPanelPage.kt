@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -76,6 +79,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.scene3d.RealTimeDayNightCycle
 import com.example.ui.components.ChamferedHudSurface
 import com.example.ui.components.ChamferedShape
 import com.example.ui.components.HudCleanText
@@ -553,6 +557,7 @@ private fun SettingsDisplayColumn(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
+    val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier,
@@ -564,108 +569,327 @@ private fun SettingsDisplayColumn(
             scale = scale,
         )
 
-        // Card 1: HUD Opacity Slider
-        ChamferedHudSurface(
-            chamfer = 6.5.dp * scale,
-            fillBrush = Brush.verticalGradient(colors = listOf(Color(0xEA121A24), Color(0xF50B1016))),
-            recessedGutterColor = Color(0xCC05070A),
-            outerBorderColor = HudIvory.copy(alpha = 0.28f),
-            outerBorderWidth = 0.95.dp,
-            innerPlateBorderColor = HudIvory.copy(alpha = 0.08f),
+        Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .weight(0.39f),
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(7.dp * scale),
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 13.dp * scale, vertical = 9.dp * scale),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp * scale),
+            // Card 1: HUD Opacity Slider
+            ChamferedHudSurface(
+                chamfer = 6.5.dp * scale,
+                fillBrush = Brush.verticalGradient(colors = listOf(Color(0xEA121A24), Color(0xF50B1016))),
+                recessedGutterColor = Color(0xCC05070A),
+                outerBorderColor = HudIvory.copy(alpha = 0.28f),
+                outerBorderWidth = 0.95.dp,
+                innerPlateBorderColor = HudIvory.copy(alpha = 0.08f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(86.dp * scale),
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 13.dp * scale, vertical = 8.dp * scale),
+                        verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        SettingsCardIconSlot(icon = Icons.Rounded.Opacity, scale = scale)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.5.dp * scale),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp * scale),
                         ) {
-                            HudCleanText(
-                                text = stringResource(R.string.st_hud_opacity_title),
-                                fontSize = (10.4f * scale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = HudIvory,
-                            )
-                            Text(
-                                text = stringResource(R.string.st_hud_opacity_desc),
-                                style = TextStyle(
-                                    fontFamily = VazirmatnFontFamily,
-                                    fontWeight = FontWeight.Normal,
-                                    fontSize = (8.2f * scale).sp,
-                                    color = Color(0xFFA7B8C6),
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            SettingsCardIconSlot(icon = Icons.Rounded.Opacity, scale = scale)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.5.dp * scale),
+                            ) {
+                                HudCleanText(
+                                    text = stringResource(R.string.st_hud_opacity_title),
+                                    fontSize = (10.4f * scale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = HudIvory,
+                                )
+                                Text(
+                                    text = stringResource(R.string.st_hud_opacity_desc),
+                                    style = TextStyle(
+                                        fontFamily = VazirmatnFontFamily,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = (8.2f * scale).sp,
+                                        color = Color(0xFFA7B8C6),
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(ChamferedShape(4.dp * scale))
+                                    .background(Color(0xD8281D12))
+                                    .border(0.8.dp, AmberCopper.copy(alpha = 0.65f), ChamferedShape(4.dp * scale))
+                                    .padding(horizontal = 8.dp * scale, vertical = 2.5.dp * scale)
+                                    .testTag("settings_hud_opacity_value"),
+                            ) {
+                                HudCleanText(
+                                    text = "${toPersianDigits(state.hudOpacityPercent)}٪",
+                                    fontSize = (9.5f * scale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AmberCopper,
+                                )
+                            }
+                        }
+
+                        ChamferedHudOpacitySlider(
+                            hudOpacity = state.hudOpacity,
+                            scale = scale,
+                            onValueChange = actions.onChangeHudOpacity,
+                        )
+                    }
+                }
+            }
+
+            // Card 2: Haptics Toggle
+            SettingsToggleCard(
+                icon = Icons.Rounded.Vibration,
+                title = stringResource(R.string.st_haptics_title),
+                desc = stringResource(R.string.st_haptics_desc),
+                checked = state.hapticsEnabled,
+                scale = scale,
+                switchTestTag = "settings_haptics_switch",
+                onToggle = { next ->
+                    if (next) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    actions.onToggleHaptics(next)
+                },
+                modifier = Modifier.height(60.dp * scale),
+            )
+
+            // Card 3: Ambient Particles Toggle
+            SettingsToggleCard(
+                icon = Icons.Rounded.AutoAwesome,
+                title = stringResource(R.string.st_particles_title),
+                desc = stringResource(R.string.st_particles_desc),
+                checked = state.ambientParticles,
+                scale = scale,
+                switchTestTag = "settings_particles_switch",
+                onToggle = { next ->
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    actions.onToggleAmbientParticles(next)
+                },
+                modifier = Modifier.height(60.dp * scale),
+            )
+
+            // Card 4 (Temporary Dev Test): Real-Time Day/Night Override Slider
+            SettingsTempTimePreviewCard(
+                overrideHours = state.timeOfDayOverrideHours,
+                scale = scale,
+                onChangeHours = actions.onChangeTimeOfDayOverride,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsTempTimePreviewCard(
+    overrideHours: Float?,
+    scale: Float,
+    onChangeHours: (Float?) -> Unit,
+) {
+    val activeHours = RealTimeDayNightCycle.resolveHour(overrideHours)
+    val phase = RealTimeDayNightCycle.phaseForHour(activeHours)
+    val formattedClock = RealTimeDayNightCycle.formatPersianClock(activeHours)
+    val normalizedTarget = (activeHours / 23.95f).coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = normalizedTarget,
+        animationSpec = tween(90),
+        label = "temp_time_fraction",
+    )
+    var trackWidthPx by remember { mutableIntStateOf(1) }
+    val sliderDesc = stringResource(R.string.st_time_preview_title)
+
+    fun hoursFromX(xPx: Float): Float {
+        val ratio = (xPx / trackWidthPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        return ((ratio * 23.95f * 4f).roundToInt() / 4f).coerceIn(0f, 23.75f)
+    }
+
+    ChamferedHudSurface(
+        chamfer = 6.5.dp * scale,
+        fillBrush = Brush.verticalGradient(colors = listOf(Color(0xEA121A24), Color(0xF50B1016))),
+        recessedGutterColor = Color(0xCC05070A),
+        outerBorderColor = CyanEnergy.copy(alpha = 0.34f),
+        outerBorderWidth = 0.95.dp,
+        innerPlateBorderColor = HudIvory.copy(alpha = 0.08f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(94.dp * scale)
+            .testTag("settings_temp_time_card"),
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 13.dp * scale, vertical = 8.dp * scale),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp * scale),
+                ) {
+                    SettingsCardIconSlot(icon = Icons.Rounded.WbTwilight, scale = scale)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.5.dp * scale),
+                    ) {
+                        HudCleanText(
+                            text = stringResource(R.string.st_time_preview_title),
+                            fontSize = (10.1f * scale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = HudIvory,
+                        )
+                        Text(
+                            text = stringResource(R.string.st_time_preview_desc),
+                            style = TextStyle(
+                                fontFamily = VazirmatnFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = (7.9f * scale).sp,
+                                color = Color(0xFFA7B8C6),
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp * scale),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (overrideHours != null) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(22.dp * scale)
+                                    .clip(ChamferedShape(4.dp * scale))
+                                    .background(Color(0xD8152931))
+                                    .border(0.75.dp, CyanEnergy.copy(alpha = 0.65f), ChamferedShape(4.dp * scale))
+                                    .clickable { onChangeHours(null) }
+                                    .padding(horizontal = 7.dp * scale)
+                                    .testTag("settings_temp_time_reset_button"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                HudCleanText(
+                                    text = stringResource(R.string.st_time_preview_reset),
+                                    fontSize = (7.6f * scale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CyanEnergy,
+                                )
+                            }
                         }
                         Box(
                             modifier = Modifier
                                 .clip(ChamferedShape(4.dp * scale))
-                                .background(Color(0xD8281D12))
-                                .border(0.8.dp, AmberCopper.copy(alpha = 0.65f), ChamferedShape(4.dp * scale))
-                                .padding(horizontal = 8.dp * scale, vertical = 2.5.dp * scale)
-                                .testTag("settings_hud_opacity_value"),
+                                .background(Color(0xD816232D))
+                                .border(0.8.dp, CyanEnergy.copy(alpha = 0.55f), ChamferedShape(4.dp * scale))
+                                .padding(horizontal = 7.dp * scale, vertical = 2.5.dp * scale)
+                                .testTag("settings_temp_time_value"),
                         ) {
                             HudCleanText(
-                                text = "${toPersianDigits(state.hudOpacityPercent)}٪",
-                                fontSize = (9.5f * scale).sp,
+                                text = "$formattedClock · ${phase.labelFa}",
+                                fontSize = (8.3f * scale).sp,
                                 fontWeight = FontWeight.Bold,
-                                color = AmberCopper,
+                                color = CyanEnergy,
                             )
                         }
                     }
+                }
 
-                    ChamferedHudOpacitySlider(
-                        hudOpacity = state.hudOpacity,
-                        scale = scale,
-                        onValueChange = actions.onChangeHudOpacity,
-                    )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp * scale),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(24.dp * scale)
+                                .minimumInteractiveComponentSize()
+                                .onSizeChanged { trackWidthPx = it.width }
+                                .pointerInput(Unit) {
+                                    detectTapGestures { offset ->
+                                        onChangeHours(hoursFromX(offset.x))
+                                    }
+                                }
+                                .pointerInput(Unit) {
+                                    detectHorizontalDragGestures { change, _ ->
+                                        change.consume()
+                                        onChangeHours(hoursFromX(change.position.x))
+                                    }
+                                }
+                                .semantics {
+                                    contentDescription = sliderDesc
+                                    setProgress { target ->
+                                        onChangeHours(target.coerceIn(0f, 23.75f))
+                                        true
+                                    }
+                                }
+                                .testTag("settings_temp_time_slider"),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp * scale)
+                                    .clip(ChamferedShape(2.5.dp * scale))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                Color(0xFF102038), // Night
+                                                Color(0xFFF3B16E), // Dawn
+                                                Color(0xFF69C6D8), // Day
+                                                Color(0xFFE07F45), // Dusk
+                                                Color(0xFF102038), // Night
+                                            ),
+                                        ),
+                                    )
+                                    .border(0.7.dp, HudIvory.copy(alpha = 0.22f), ChamferedShape(2.5.dp * scale)),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (animatedFraction > 0.02f) {
+                                    Spacer(modifier = Modifier.weight(animatedFraction.coerceIn(0.02f, 0.98f)))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp * scale)
+                                        .clip(ChamferedShape(3.5.dp * scale))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(Color(0xFF7BE9F6), Color(0xFF28899B)),
+                                            ),
+                                        )
+                                        .border(1.dp, HudIvory, ChamferedShape(3.5.dp * scale)),
+                                )
+                                if (animatedFraction < 0.98f) {
+                                    Spacer(modifier = Modifier.weight((1f - animatedFraction).coerceIn(0.02f, 0.98f)))
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HudCleanText("۰۰:۰۰", (7.2f * scale).sp, FontWeight.Medium, HudIvory.copy(alpha = 0.48f))
+                            HudCleanText("۰۶:۰۰ طلوع", (7.2f * scale).sp, FontWeight.Medium, HudIvory.copy(alpha = 0.48f))
+                            HudCleanText("۱۲:۰۰ ظهر", (7.2f * scale).sp, FontWeight.Medium, HudIvory.copy(alpha = 0.48f))
+                            HudCleanText("۱۸:۰۰ غروب", (7.2f * scale).sp, FontWeight.Medium, HudIvory.copy(alpha = 0.48f))
+                            HudCleanText("۲۴:۰۰", (7.2f * scale).sp, FontWeight.Medium, HudIvory.copy(alpha = 0.48f))
+                        }
+                    }
                 }
             }
         }
-
-        // Card 2: Haptics Toggle
-        SettingsToggleCard(
-            icon = Icons.Rounded.Vibration,
-            title = stringResource(R.string.st_haptics_title),
-            desc = stringResource(R.string.st_haptics_desc),
-            checked = state.hapticsEnabled,
-            scale = scale,
-            switchTestTag = "settings_haptics_switch",
-            onToggle = { next ->
-                if (next) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                actions.onToggleHaptics(next)
-            },
-            modifier = Modifier.weight(0.305f),
-        )
-
-        // Card 3: Ambient Particles Toggle
-        SettingsToggleCard(
-            icon = Icons.Rounded.AutoAwesome,
-            title = stringResource(R.string.st_particles_title),
-            desc = stringResource(R.string.st_particles_desc),
-            checked = state.ambientParticles,
-            scale = scale,
-            switchTestTag = "settings_particles_switch",
-            onToggle = { next ->
-                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                actions.onToggleAmbientParticles(next)
-            },
-            modifier = Modifier.weight(0.305f),
-        )
     }
 }
 

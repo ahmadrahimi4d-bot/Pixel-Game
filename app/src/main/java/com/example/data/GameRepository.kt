@@ -101,6 +101,7 @@ class GameRepository(
         private const val KEY_HAPTICS = "ui_haptics_enabled"
         private const val KEY_PARTICLES = "ui_ambient_particles"
         private const val KEY_HUD_OPACITY = "ui_hud_opacity"
+        private const val KEY_TEMP_TIME_OVERRIDE = "ui_temp_time_override_hours"
 
         fun xpNeededForLevel(level: Long): Long = level.coerceAtLeast(1L) * 50L
 
@@ -364,12 +365,22 @@ class GameRepository(
     fun loadHapticsEnabled(): Boolean = prefs.getBoolean(KEY_HAPTICS, true)
     fun loadAmbientParticles(): Boolean = prefs.getBoolean(KEY_PARTICLES, true)
     fun loadHudOpacity(): Float = prefs.getFloat(KEY_HUD_OPACITY, 0.92f).coerceIn(0.45f, 1.0f)
+    fun loadTempTimeOverrideHours(): Float? {
+        val raw = prefs.getFloat(KEY_TEMP_TIME_OVERRIDE, -1f)
+        return if (raw < 0f) null else raw.coerceIn(0f, 23.95f)
+    }
 
-    fun saveUiPreferences(hapticsEnabled: Boolean, ambientParticles: Boolean, hudOpacity: Float) {
+    fun saveUiPreferences(
+        hapticsEnabled: Boolean,
+        ambientParticles: Boolean,
+        hudOpacity: Float,
+        timeOfDayOverrideHours: Float? = null,
+    ) {
         prefs.edit()
             .putBoolean(KEY_HAPTICS, hapticsEnabled)
             .putBoolean(KEY_PARTICLES, ambientParticles)
             .putFloat(KEY_HUD_OPACITY, hudOpacity.coerceIn(0.45f, 1.0f))
+            .putFloat(KEY_TEMP_TIME_OVERRIDE, timeOfDayOverrideHours?.coerceIn(0f, 23.95f) ?: -1f)
             .apply()
     }
 

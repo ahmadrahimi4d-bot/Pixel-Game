@@ -95,6 +95,10 @@
     <string name="st_haptics_desc">بازخورد لمسی ملایم هنگام فشردن دکمه‌ها، ضربه‌ی سلاح و برداشت منابع.</string>
     <string name="st_particles_title">ذرات و مه محیطی</string>
     <string name="st_particles_desc">نمایش غبار معلق و نور جنگل؛ خاموش کردن آن مصرف باتری را کاهش می‌دهد.</string>
+    <string name="st_time_preview_title">ساعت شبانه‌روز (تست موقت)</string>
+    <string name="st_time_preview_desc">پیش‌فرض هماهنگ با ساعت واقعی دنیا است؛ برای تست نور روز و شب جابه‌جا کن.</string>
+    <string name="st_time_preview_realtime">هماهنگ با ساعت واقعی</string>
+    <string name="st_time_preview_reset">بازگشت به ساعت واقعی</string>
     <string name="st_switch_on">روشن</string>
     <string name="st_switch_off">خاموش</string>
     <string name="st_cloud_sync">همگام‌سازی ابری</string>

@@ -121,6 +121,7 @@ data class GameSettingsScreenState(
     val ambientParticles: Boolean,
     val hudOpacity: Float,
     val hudOpacityPercent: Int,
+    val timeOfDayOverrideHours: Float?,
     val isAccountMode: Boolean,
 )
 
@@ -128,6 +129,7 @@ class GameSettingsActions(
     val onToggleHaptics: (Boolean) -> Unit,
     val onToggleAmbientParticles: (Boolean) -> Unit,
     val onChangeHudOpacity: (Float) -> Unit,
+    val onChangeTimeOfDayOverride: (Float?) -> Unit,
     val onResetDefaults: () -> Unit,
     val onReplayPrologue: () -> Unit,
     val onReturnToMainMenu: (() -> Unit)?,
@@ -172,6 +174,7 @@ fun rememberGameSettingsController(
             ambientParticles = settings.ambientParticles,
             hudOpacity = settings.hudOpacity,
             hudOpacityPercent = (settings.hudOpacity * 100).toInt(),
+            timeOfDayOverrideHours = settings.timeOfDayOverrideHours,
             isAccountMode = onSignOut != null,
         )
         val actions = GameSettingsActions(
@@ -183,6 +186,9 @@ fun rememberGameSettingsController(
             },
             onChangeHudOpacity = { opacity ->
                 onUpdateSettings(settings.copy(hudOpacity = opacity.coerceIn(0.45f, 1.0f)))
+            },
+            onChangeTimeOfDayOverride = { hours ->
+                onUpdateSettings(settings.copy(timeOfDayOverrideHours = hours?.coerceIn(0f, 23.95f)))
             },
             onResetDefaults = {
                 onUpdateSettings(GameUiSettings())
