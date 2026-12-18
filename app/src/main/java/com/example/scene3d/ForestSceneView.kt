@@ -109,7 +109,7 @@ private object ForestGlbCache {
                     cachedTerrainBytes = tBytes
                 }
                 if (pBytes == null) {
-                    val buf = ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 256)
+                    val buf = ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 640)
                     pBytes = ByteArray(buf.remaining()).also { buf.get(it) }
                     cachedTreeBytes = pBytes
                 }

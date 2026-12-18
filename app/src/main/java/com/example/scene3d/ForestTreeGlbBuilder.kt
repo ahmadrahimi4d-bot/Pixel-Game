@@ -1,6 +1,13 @@
 package com.example.scene3d
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -8,33 +15,35 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Procedurally builds a Hand-Painted Stylized Forest Broadleaf Tree (~4.85m tall) matching the
- * game's illustrated art direction (thick furrowed trunk with sweeping roots and oval bark knots,
- * forked upper limbs, and layered hand-painted olive foliage clusters with scalloped leaf tufts),
- * plus a clean turntable pad for the Main Menu 3D Model Reviewer.
+ * Hand-Painted Stylized Broadleaf Oak Tree (~4.82m tall) crafted to match the gouache
+ * illustrated oak aesthetic of Normal_Tree_3D_Model_0a77c7fb.jpg:
+ * - Sculpted oak trunk with deep vertical flutes, concave root-buttress skirt, and 2 physically
+ *   recessed & collared 3D bark knots mapped 1:1 (zero UV bleed onto limbs/roots!)
+ * - 6 thick winding roots + exactly welded secondary forked root toes hugging flat terrain (y = 0)
+ * - Smooth organic V-fork crown boughs & secondary limbs supporting distinct cantilevered leaf clouds
+ * - Multi-tiered asymmetric canopy of billowing olive-moss cushions wrapped in tangent-hugged
+ *   scalloped gouache leaf-cluster shells with deep inter-cluster shadow crevices
  */
 object ForestTreeGlbBuilder {
 
-    const val TREE_HEIGHT_METERS = 4.85f
+    const val TREE_HEIGHT_METERS = 4.82f
 
     private class MeshAccumulator {
-        val positions = ArrayList<Float>(4096)
-        val normals = ArrayList<Float>(4096)
-        val tangents = ArrayList<Float>(4096)
-        val uvs = ArrayList<Float>(2048)
-        val colors = ArrayList<Float>(4096)
-        val indices = ArrayList<Int>(6144)
+        val positions = ArrayList<Float>(16384)
+        val normals = ArrayList<Float>(16384)
+        val tangents = ArrayList<Float>(21845)
+        val uvs = ArrayList<Float>(10922)
+        val colors = ArrayList<Float>(21845)
+        val indices = ArrayList<Int>(32768)
 
         var minX = Float.POSITIVE_INFINITY
         var minY = Float.POSITIVE_INFINITY
@@ -107,7 +116,6 @@ object ForestTreeGlbBuilder {
 
             for (v in 0 until vertCount) {
                 val p3 = v * 3
-                val p4 = v * 4
                 var nx = accumN[p3]
                 var ny = accumN[p3 + 1]
                 var nz = accumN[p3 + 2]
@@ -159,19 +167,47 @@ object ForestTreeGlbBuilder {
                 val fallbackLen = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-5f)
                 tx /= fallbackLen; ty /= fallbackLen; tz /= fallbackLen
             }
-            tangents[p4] = tx; tangents[p4 + 1] = ty; tangents[p4 + 2] = tz; tangents.set(p4 + 3, 1f)
+            tangents[p4] = tx; tangents[p4 + 1] = ty; tangents[p4 + 2] = tz; tangents[p4 + 3] = 1f
         }
     }
 
-    private data class BranchTarget(
-        val startY: Float,
-        val yawRad: Float,
-        val reach: Float,
-        val endY: Float,
-        val baseRadius: Float,
-    )
+    private data class CubicLimbSpec(
+        val p0x: Float, val p0y: Float, val p0z: Float,
+        val p1x: Float, val p1y: Float, val p1z: Float,
+        val p2x: Float, val p2y: Float, val p2z: Float,
+        val p3x: Float, val p3y: Float, val p3z: Float,
+        val rStart: Float,
+        val rEnd: Float,
+        val aoStart: Float,
+        val aoEnd: Float,
+        val closeTip: Boolean = false,
+        val radPow: Float = 1.0f,
+        val grooveDepth: Float = 0.0f,
+        val twistRate: Float = 0.35f,
+        val collarBoost: Float = 0.0f,
+        val closeBase: Boolean = false,
+        val tDelay: Float = 0.0f,
+    ) {
+        fun evalPoint(t: Float): FloatArray {
+            val mt = 1.0f - t
+            val x = mt * mt * mt * p0x + 3f * mt * mt * t * p1x + 3f * mt * t * t * p2x + t * t * t * p3x
+            val y = mt * mt * mt * p0y + 3f * mt * mt * t * p1y + 3f * mt * t * t * p2y + t * t * t * p3y
+            val z = mt * mt * mt * p0z + 3f * mt * mt * t * p1z + 3f * mt * t * t * p2z + t * t * t * p3z
+            return floatArrayOf(x, y, z)
+        }
 
-    private data class FoliagePuff(
+        fun evalRadius(t: Float): Float {
+            val boost = if (collarBoost > 0f && t < 0.48f) {
+                sin((t / 0.48f) * PI.toFloat()) * collarBoost
+            } else {
+                0f
+            }
+            val taperT = if (tDelay > 0f) ((t - tDelay) / (1f - tDelay)).coerceIn(0f, 1f) else t
+            return lerp(rStart, rEnd, taperT.pow(radPow)) + boost
+        }
+    }
+
+    private data class FoliageCluster(
         val cx: Float,
         val cy: Float,
         val cz: Float,
@@ -179,84 +215,96 @@ object ForestTreeGlbBuilder {
         val ry: Float,
         val rz: Float,
         val sunBias: Float,
+        val droop: Float,
     )
 
-    fun buildForestTreeGlb(textureSize: Int = 256): ByteBuffer {
+    private data class SculptedKnot(
+        val theta: Float,
+        val hFrac: Float,
+        val radiusAngular: Float,
+        val radiusVertical: Float,
+        val depth: Float,
+        val rimHeight: Float,
+    )
+
+    // Left 68% of bark atlas = bespoke vertical-mapped trunk texture with 2 hero knots;
+    // Right 32% of bark atlas = clean seamless wood strips for roots & branches (zero stray knots!)
+    private const val BARK_TRUNK_U_MAX = 0.68f
+    private const val BARK_LIMB_U_START = 0.70f
+    private const val BARK_LIMB_U_SPAN = 0.28f
+
+    private val sculptedKnots = listOf(
+        SculptedKnot(theta = 0.94f, hFrac = 0.48f, radiusAngular = 0.34f, radiusVertical = 0.135f, depth = 0.048f, rimHeight = 0.028f),
+        SculptedKnot(theta = 3.92f, hFrac = 0.42f, radiusAngular = 0.32f, radiusVertical = 0.125f, depth = 0.044f, rimHeight = 0.025f),
+    )
+
+    fun buildForestTreeGlb(textureSize: Int = 768): ByteBuffer {
+        val texRes = textureSize.coerceAtLeast(512)
         val barkMesh = MeshAccumulator()
         val canopyCoreMesh = MeshAccumulator()
-        val leafTuftsMesh = MeshAccumulator()
+        val leafPlumesMesh = MeshAccumulator()
 
-        val branches = listOf(
-            BranchTarget(startY = 1.62f, yawRad = 0.28f, reach = 1.18f, endY = 2.74f, baseRadius = 0.145f),
-            BranchTarget(startY = 1.70f, yawRad = 1.65f, reach = 1.10f, endY = 2.86f, baseRadius = 0.135f),
-            BranchTarget(startY = 1.66f, yawRad = 2.88f, reach = 1.24f, endY = 2.68f, baseRadius = 0.142f),
-            BranchTarget(startY = 1.74f, yawRad = 4.18f, reach = 1.14f, endY = 2.80f, baseRadius = 0.136f),
-            BranchTarget(startY = 1.82f, yawRad = 5.32f, reach = 0.98f, endY = 2.98f, baseRadius = 0.125f),
+        buildSculptedOakTrunkAndRoots(barkMesh)
+        buildGnarledForkCrownAndLimbs(barkMesh)
+
+        // Asymmetric stepped oak tiers matching Normal_Tree_3D_Model_0a77c7fb.jpg:
+        // Wider lower-mid overhanging wings + cantilevered foreground cushion + slightly offset twin crown lobes
+        val clusters = listOf(
+            // Tier 1: Wide asymmetric overhanging oak wings (tucked slightly lower so boughs enter cleanly into foliage)
+            FoliageCluster(cx = -1.56f, cy = 2.38f, cz = 0.40f, rx = 0.90f, ry = 0.52f, rz = 0.86f, sunBias = 0.58f, droop = 0.18f),
+            FoliageCluster(cx = 1.58f, cy = 2.52f, cz = 0.30f, rx = 0.88f, ry = 0.52f, rz = 0.84f, sunBias = 0.64f, droop = 0.16f),
+            FoliageCluster(cx = 0.22f, cy = 2.62f, cz = 1.38f, rx = 0.88f, ry = 0.52f, rz = 0.84f, sunBias = 0.68f, droop = 0.16f),
+            FoliageCluster(cx = -1.26f, cy = 2.60f, cz = -0.88f, rx = 0.86f, ry = 0.50f, rz = 0.84f, sunBias = 0.56f, droop = 0.16f),
+            FoliageCluster(cx = 0.34f, cy = 2.52f, cz = -1.40f, rx = 0.90f, ry = 0.52f, rz = 0.86f, sunBias = 0.60f, droop = 0.16f),
+            FoliageCluster(cx = 1.22f, cy = 2.74f, cz = -0.86f, rx = 0.82f, ry = 0.50f, rz = 0.80f, sunBias = 0.66f, droop = 0.14f),
+
+            // Tier 2: Stepped mid-tier foliage billows (deep crevice separation between clouds)
+            FoliageCluster(cx = 0.94f, cy = 3.20f, cz = 0.84f, rx = 0.86f, ry = 0.54f, rz = 0.84f, sunBias = 0.86f, droop = 0.08f),
+            FoliageCluster(cx = -0.78f, cy = 3.08f, cz = 0.96f, rx = 0.86f, ry = 0.52f, rz = 0.84f, sunBias = 0.82f, droop = 0.08f),
+            FoliageCluster(cx = -1.16f, cy = 3.30f, cz = -0.26f, rx = 0.84f, ry = 0.52f, rz = 0.82f, sunBias = 0.80f, droop = 0.08f),
+            FoliageCluster(cx = -0.26f, cy = 3.28f, cz = -1.02f, rx = 0.86f, ry = 0.54f, rz = 0.84f, sunBias = 0.82f, droop = 0.08f),
+            FoliageCluster(cx = 1.04f, cy = 3.36f, cz = -0.44f, rx = 0.82f, ry = 0.52f, rz = 0.80f, sunBias = 0.84f, droop = 0.08f),
+            FoliageCluster(cx = 0.00f, cy = 2.86f, cz = 0.00f, rx = 0.94f, ry = 0.56f, rz = 0.92f, sunBias = 0.36f, droop = 0.04f),
+
+            // Tier 3: Uneven sculpted crown crest (offset top peak + stepped shoulder clouds)
+            FoliageCluster(cx = 0.60f, cy = 3.86f, cz = 0.38f, rx = 0.78f, ry = 0.50f, rz = 0.76f, sunBias = 0.94f, droop = 0.04f),
+            FoliageCluster(cx = -0.66f, cy = 3.74f, cz = 0.14f, rx = 0.78f, ry = 0.48f, rz = 0.76f, sunBias = 0.90f, droop = 0.04f),
+            FoliageCluster(cx = -0.06f, cy = 3.90f, cz = -0.62f, rx = 0.76f, ry = 0.48f, rz = 0.74f, sunBias = 0.92f, droop = 0.04f),
+            FoliageCluster(cx = -0.10f, cy = 4.24f, cz = 0.08f, rx = 0.80f, ry = 0.50f, rz = 0.78f, sunBias = 1.00f, droop = 0.03f),
         )
 
-        buildSculptedTrunkAndRoots(barkMesh)
-        for (b in branches) {
-            buildForkBranch(barkMesh, b)
-        }
-
-        // Lush billowing hand-painted broadleaf clusters forming an asymmetric oak dome
-        val puffs = listOf(
-            // Lower outer canopy crown resting atop the 5 thick bark limbs
-            FoliagePuff(cx = 1.26f, cy = 2.84f, cz = 0.34f, rx = 0.98f, ry = 0.66f, rz = 0.92f, sunBias = 0.56f),
-            FoliagePuff(cx = -0.10f, cy = 2.94f, cz = 1.24f, rx = 0.94f, ry = 0.66f, rz = 0.90f, sunBias = 0.58f),
-            FoliagePuff(cx = -1.28f, cy = 2.78f, cz = 0.32f, rx = 1.02f, ry = 0.68f, rz = 0.96f, sunBias = 0.54f),
-            FoliagePuff(cx = -0.66f, cy = 2.88f, cz = -1.08f, rx = 0.96f, ry = 0.64f, rz = 0.94f, sunBias = 0.56f),
-            FoliagePuff(cx = 0.68f, cy = 3.00f, cz = -1.00f, rx = 0.92f, ry = 0.64f, rz = 0.90f, sunBias = 0.60f),
-
-            // Mid-tier overlapping cloud-tufts bridging the crown
-            FoliagePuff(cx = 0.86f, cy = 3.44f, cz = 0.88f, rx = 0.88f, ry = 0.64f, rz = 0.86f, sunBias = 0.74f),
-            FoliagePuff(cx = -0.92f, cy = 3.38f, cz = 0.84f, rx = 0.90f, ry = 0.66f, rz = 0.88f, sunBias = 0.72f),
-            FoliagePuff(cx = -1.02f, cy = 3.46f, cz = -0.58f, rx = 0.88f, ry = 0.64f, rz = 0.88f, sunBias = 0.74f),
-            FoliagePuff(cx = 0.14f, cy = 3.48f, cz = -1.16f, rx = 0.86f, ry = 0.62f, rz = 0.84f, sunBias = 0.76f),
-            FoliagePuff(cx = 1.16f, cy = 3.42f, cz = -0.38f, rx = 0.88f, ry = 0.64f, rz = 0.84f, sunBias = 0.74f),
-            FoliagePuff(cx = 0.02f, cy = 3.20f, cz = 0.04f, rx = 1.05f, ry = 0.72f, rz = 1.02f, sunBias = 0.48f),
-
-            // Upper crown & sunlit crest
-            FoliagePuff(cx = 0.48f, cy = 3.96f, cz = 0.36f, rx = 0.82f, ry = 0.60f, rz = 0.80f, sunBias = 0.88f),
-            FoliagePuff(cx = -0.56f, cy = 3.92f, cz = 0.24f, rx = 0.84f, ry = 0.60f, rz = 0.80f, sunBias = 0.86f),
-            FoliagePuff(cx = -0.18f, cy = 3.98f, cz = -0.56f, rx = 0.82f, ry = 0.58f, rz = 0.78f, sunBias = 0.88f),
-            FoliagePuff(cx = 0.54f, cy = 3.90f, cz = -0.44f, rx = 0.76f, ry = 0.56f, rz = 0.76f, sunBias = 0.86f),
-            FoliagePuff(cx = -0.02f, cy = 4.28f, cz = -0.04f, rx = 0.88f, ry = 0.58f, rz = 0.86f, sunBias = 1.00f),
-        )
-
-        for ((idx, puff) in puffs.withIndex()) {
-            addFoliagePuffVolume(canopyCoreMesh, puff, seedOffset = idx * 17)
-            addPainterlyLeafTuftCards(leafTuftsMesh, puff, seedOffset = idx * 31)
+        for ((idx, cluster) in clusters.withIndex()) {
+            addSculptedCloudCore(canopyCoreMesh, cluster, clusters, idx)
+            addTangentHuggedLeafPlumes(leafPlumesMesh, cluster, clusters, idx)
         }
 
         barkMesh.recomputeSmoothNormalsAndTangents()
         canopyCoreMesh.recomputeSmoothNormalsAndTangents()
-        leafTuftsMesh.normalizePresetNormalsAndTangents()
+        leafPlumesMesh.normalizePresetNormalsAndTangents()
 
-        val barkTextures = generateHandPaintedBarkMaps(textureSize)
-        val canopyTextures = generateHandPaintedCanopyMaps(textureSize)
-        val leafTuftPng = encodeRgbaToPng(generateHandPaintedLeafSprayRgba(textureSize), textureSize)
+        val barkTextures = paintHandPaintedBarkTextures(texRes)
+        val canopyTextures = paintHandPaintedCanopyCoreTextures(texRes)
+        val leafAtlasPng = encodeRgbaToPng(paintHandPaintedLeafBunchAtlasRgba(texRes), texRes)
 
         return packTreeGlb(
             barkMesh = barkMesh,
             canopyMesh = canopyCoreMesh,
-            tuftMesh = leafTuftsMesh,
-            barkAlbedoPng = encodeRgbaToPng(barkTextures.first, textureSize),
-            barkNormalPng = encodeRgbaToPng(barkTextures.second, textureSize),
-            barkMrPng = encodeRgbaToPng(barkTextures.third, textureSize),
-            canopyAlbedoPng = encodeRgbaToPng(canopyTextures.first, textureSize),
-            canopyNormalPng = encodeRgbaToPng(canopyTextures.second, textureSize),
-            canopyMrPng = encodeRgbaToPng(canopyTextures.third, textureSize),
-            leafTuftAlbedoPng = leafTuftPng,
+            tuftMesh = leafPlumesMesh,
+            barkAlbedoPng = encodeRgbaToPng(barkTextures.first, texRes),
+            barkNormalPng = encodeRgbaToPng(barkTextures.second, texRes),
+            barkMrPng = encodeRgbaToPng(barkTextures.third, texRes),
+            canopyAlbedoPng = encodeRgbaToPng(canopyTextures.first, texRes),
+            canopyNormalPng = encodeRgbaToPng(canopyTextures.second, texRes),
+            canopyMrPng = encodeRgbaToPng(canopyTextures.third, texRes),
+            leafTuftAlbedoPng = leafAtlasPng,
         )
     }
 
-    /** Backwards-compatible alias kept so existing call sites continue compiling smoothly. */
-    fun buildPineTreeGlb(textureSize: Int = 256): ByteBuffer = buildForestTreeGlb(textureSize)
+    /** Backwards-compatible alias. */
+    fun buildPineTreeGlb(textureSize: Int = 768): ByteBuffer = buildForestTreeGlb(textureSize)
 
     /**
-     * Builds a grounded circular inspection turntable pad (top flat at y = 0.0)
-     * so models reviewed in the Main Menu scene sit cleanly and catch real directional shadows.
+     * Grounded circular inspection turntable pad (top flat at y = 0.0).
      */
     fun buildTurntableDiscGlb(radius: Float = 2.65f, textureSize: Int = 256): ByteBuffer {
         val mesh = MeshAccumulator()
@@ -317,62 +365,92 @@ object ForestTreeGlbBuilder {
         )
     }
 
-    private fun buildSculptedTrunkAndRoots(mesh: MeshAccumulator) {
-        val trunkRings = 16
-        val trunkSegs = 24
-        val trunkHeight = 2.38f
+    private fun buildSculptedOakTrunkAndRoots(mesh: MeshAccumulator) {
+        val trunkRings = 44
+        val trunkSegs = 48
+        val trunkHeight = 0.90f
         val ringStarts = IntArray(trunkRings + 1)
 
-        // Root toes match the sprawling, planted buttresses in the hand-painted reference
-        val rootAngles = floatArrayOf(0.22f, 1.32f, 2.38f, 3.44f, 4.52f, 5.48f)
+        val rootAngles = floatArrayOf(0.16f, 1.12f, 2.20f, 3.08f, 4.18f, 5.26f)
 
         for (ri in 0..trunkRings) {
             val tFromTop = ri.toFloat() / trunkRings.toFloat()
             val hFrac = 1.0f - tFromTop
-            val y = hFrac * trunkHeight
+            val y = lerp(-0.025f, trunkHeight, hFrac)
 
-            val bendX = sin(hFrac * 2.2f) * 0.055f
-            val bendZ = cos(hFrac * 1.9f + 0.5f) * 0.04f - 0.04f * (1f - hFrac)
+            val swayX = sin(hFrac * 1.4f) * 0.005f
+            val swayZ = cos(hFrac * 1.3f + 0.3f) * 0.004f
 
-            // Taper gracefully through waist (~0.38m) then flare into the crown fork
-            val waistRadius = lerp(0.42f, 0.31f, (hFrac / 0.72f).coerceIn(0f, 1f))
-            val crownFlare = if (hFrac > 0.65f) ((hFrac - 0.65f) / 0.35f).pow(1.4f) * 0.14f else 0f
-            val baseRootSwirl = exp(-((hFrac / 0.24f) * (hFrac / 0.24f)))
+            // Smooth waist from 0.198m -> 0.174m at hFrac=0.72 (y=0.64m), then dome smoothly
+            // down inside the 0.176m coaxial Y-bough union (clean bark margin above the knot!)
+            val waistBase = lerp(0.198f, 0.174f, (hFrac / 0.72f).coerceIn(0f, 1f))
+            val uDome = ((hFrac - 0.72f) / 0.28f).coerceIn(0f, 1f)
+            val domeSmooth = uDome * uDome * (3f - 2f * uDome)
+            val topRecede = -0.154f * domeSmooth
+            val baseWeight = (1.0f - (hFrac / 0.34f).coerceIn(0f, 1f)).pow(2.1f)
 
             ringStarts[ri] = mesh.positions.size / 3
             for (si in 0..trunkSegs) {
                 val uFrac = si.toFloat() / trunkSegs.toFloat()
                 val theta = uFrac * 2f * PI.toFloat()
+                val twistedTheta = theta + (1f - hFrac) * 0.20f
                 val cosT = cos(theta)
                 val sinT = sin(theta)
 
-                // 6 sweeping root buttresses flaring outward on flat y = 0 ground
-                var maxLobe = 0f
-                for (rAng in rootAngles) {
-                    val dAng = wrapAngleDiff(theta - rAng)
-                    val lobe = exp(-(dAng * dAng) / (0.28f * 0.28f))
-                    if (lobe > maxLobe) maxLobe = lobe
+                var rootButtress = baseWeight * 0.014f
+                if (baseWeight > 0.004f) {
+                    for (rAng in rootAngles) {
+                        val dAng = wrapAngle(theta - rAng)
+                        val lobe = cos((dAng * 2.0f).coerceIn(-PI.toFloat(), PI.toFloat())) * 0.5f + 0.5f
+                        rootButtress = max(rootButtress, (0.014f + lobe.pow(1.6f) * 0.044f) * baseWeight)
+                    }
                 }
-                val rootExtend = maxLobe * baseRootSwirl * 0.64f
-                val barkFlute = sin(theta * 6f + hFrac * 3.8f) * 0.022f * (1f - hFrac * 0.4f)
-                val radius = (waistRadius + crownFlare + rootExtend + barkFlute).coerceAtLeast(0.18f)
 
-                val vx = bendX + cosT * radius
-                val vz = bendZ + sinT * radius
+                val fluteFade = (1f - ((hFrac - 0.56f) / 0.20f).coerceIn(0f, 1f))
+                val barkFlute = (sin(twistedTheta * 7f) * 0.008f +
+                    cos(twistedTheta * 13f + hFrac * 3.4f) * 0.004f +
+                    cos(twistedTheta * 3f - 0.4f) * 0.005f) * fluteFade
 
-                // Rich hand-painted AO: shaded under foliage fork, dark crevice grooves, warm sunlit mid-bark
-                val groundAo = 0.68f + 0.32f * (hFrac * 3.5f).coerceIn(0f, 1f)
-                val underCanopyShade = if (hFrac > 0.68f) lerp(1.0f, 0.64f, (hFrac - 0.68f) / 0.32f) else 1.0f
-                val grooveAo = 0.90f + 0.10f * (barkFlute / 0.022f)
-                val shade = groundAo * underCanopyShade * grooveAo
+                var knotDisp = 0f
+                var knotAo = 1f
+                var knotUDeflect = 0f
+                for (k in sculptedKnots) {
+                    val dTheta = wrapAngle(theta - k.theta)
+                    val dH = hFrac - k.hFrac
+                    val ellip = sqrt((dTheta / k.radiusAngular).pow(2) + (dH / k.radiusVertical).pow(2))
+                    if (ellip < 1.55f) {
+                        if (ellip < 0.65f) {
+                            val hollow = cos((ellip / 0.65f) * PI.toFloat() * 0.5f).pow(1.35f)
+                            knotDisp -= k.depth * hollow
+                            knotAo *= lerp(0.58f, 0.90f, ellip / 0.65f)
+                        } else {
+                            val rimBell = sin(((ellip - 0.65f) / 0.90f) * PI.toFloat())
+                            knotDisp += k.rimHeight * rimBell
+                            knotAo *= (1.0f + 0.08f * rimBell)
+                            val flowPush = rimBell * 0.013f
+                            knotUDeflect += if (dTheta >= 0f) flowPush else -flowPush
+                        }
+                    }
+                }
+
+                val radius = (waistBase + topRecede + rootButtress + barkFlute + knotDisp).coerceAtLeast(0.020f)
+                val vx = swayX + cosT * radius
+                val vz = swayZ + sinT * radius
+
+                val groundAo = 0.85f + 0.15f * (hFrac * 3.2f).coerceIn(0f, 1f)
+                val grooveAo = 0.91f + 0.09f * (barkFlute / 0.015f).coerceIn(-1f, 1f)
+                val shade = (groundAo * grooveAo * knotAo).coerceIn(0.46f, 1.06f)
+
+                val uTex = uFrac * BARK_TRUNK_U_MAX + knotUDeflect
+                val vTex = 1.0f - hFrac
 
                 mesh.addVertex(
                     x = vx, y = y, z = vz,
-                    u = uFrac * 2.0f,
-                    v = hFrac * 1.4f,
-                    lr = srgbToLinear((1.00f * shade).coerceIn(0.08f, 1.0f)),
-                    lg = srgbToLinear((0.92f * shade).coerceIn(0.06f, 1.0f)),
-                    lb = srgbToLinear((0.84f * shade).coerceIn(0.05f, 1.0f)),
+                    u = uTex,
+                    v = vTex,
+                    lr = srgbToLinear((1.00f * shade).coerceIn(0.12f, 1.0f)),
+                    lg = srgbToLinear((0.96f * shade).coerceIn(0.10f, 1.0f)),
+                    lb = srgbToLinear((0.90f * shade).coerceIn(0.08f, 1.0f)),
                     tx = -sinT, ty = 0f, tz = cosT,
                 )
             }
@@ -391,548 +469,955 @@ object ForestTreeGlbBuilder {
             }
         }
 
-        // Top & bottom closed caps so trunk is watertight from any inspection angle
         val topRow = ringStarts[0]
-        val topCenter = mesh.addVertex(0f, trunkHeight, 0f, 0.5f, 0.5f, 0.25f, 0.18f, 0.10f)
-        for (si in 0 until trunkSegs) {
-            mesh.addTriangle(topCenter, topRow + si + 1, topRow + si)
-        }
-        val bottomRow = ringStarts[trunkRings]
-        val bottomCenter = mesh.addVertex(0f, 0f, 0f, 0.5f, 0.5f, 0.22f, 0.16f, 0.10f)
-        for (si in 0 until trunkSegs) {
-            mesh.addTriangle(bottomRow + si, bottomRow + si + 1, bottomCenter)
+        val topCenter = mesh.addVertex(
+            sin(1.4f) * 0.005f, trunkHeight, cos(1.6f) * 0.004f,
+            BARK_LIMB_U_START + BARK_LIMB_U_SPAN * 0.5f, 0.5f,
+            srgbToLinear(0.96f), srgbToLinear(0.92f), srgbToLinear(0.86f),
+        )
+        for (si in 0 until trunkSegs) mesh.addTriangle(topCenter, topRow + si + 1, topRow + si)
+        val botRow = ringStarts[trunkRings]
+        val botCenter = mesh.addVertex(
+            0f, -0.025f, cos(0.3f) * 0.004f,
+            BARK_LIMB_U_START + BARK_LIMB_U_SPAN * 0.5f, 0.5f,
+            srgbToLinear(0.84f), srgbToLinear(0.80f), srgbToLinear(0.74f),
+        )
+        for (si in 0 until trunkSegs) mesh.addTriangle(botRow + si, botRow + si + 1, botCenter)
+
+        // 6 short, muscular oak roots sweeping smoothly out of the lower buttresses into y=0
+        for ((idx, ang) in rootAngles.withIndex()) {
+            val reach = 0.58f + (idx % 3) * 0.05f
+            val sweepDir = if (idx % 2 == 0) 1f else -1f
+            val midYaw = ang + sweepDir * 0.11f
+            val endYaw = ang + sweepDir * 0.17f
+            val cosA = cos(ang); val sinA = sin(ang)
+            val cosM = cos(midYaw); val sinM = sin(midYaw)
+            val cosE = cos(endYaw); val sinE = sin(endYaw)
+
+            val rootSpec = CubicLimbSpec(
+                p0x = cosA * 0.070f, p0y = 0.30f, p0z = sinA * 0.070f,
+                p1x = cosA * 0.21f, p1y = 0.17f, p1z = sinA * 0.21f,
+                p2x = cosM * (reach * 0.72f), p2y = 0.068f, p2z = sinM * (reach * 0.72f),
+                p3x = cosE * reach, p3y = -0.032f, p3z = sinE * reach,
+                rStart = 0.136f,
+                rEnd = 0.016f,
+                aoStart = 0.94f,
+                aoEnd = 0.84f,
+                closeTip = true,
+                radPow = 0.78f,
+                grooveDepth = 0.0f,
+                twistRate = 0.18f,
+            )
+            buildSculptedBezierLimb(mesh, rootSpec, steps = 16, segs = 16, uvVScale = 1.0f)
+
+            if (idx % 2 == 0) {
+                val pStart = rootSpec.evalPoint(0.45f)
+                val rParent = rootSpec.evalRadius(0.45f)
+                val toeAng = midYaw + (if (idx % 4 == 0) 0.44f else -0.42f)
+                val cosT = cos(toeAng); val sinT = sin(toeAng)
+                buildSculptedBezierLimb(
+                    mesh = mesh,
+                    spec = CubicLimbSpec(
+                        p0x = pStart[0], p0y = pStart[1], p0z = pStart[2],
+                        p1x = pStart[0] + cosT * 0.08f, p1y = pStart[1] * 0.85f, p1z = pStart[2] + sinT * 0.08f,
+                        p2x = pStart[0] + cosT * 0.17f, p2y = 0.042f, p2z = pStart[2] + sinT * 0.17f,
+                        p3x = pStart[0] + cosT * 0.25f, p3y = -0.028f, p3z = pStart[2] + sinT * 0.25f,
+                        rStart = rParent * 0.56f,
+                        rEnd = 0.014f,
+                        aoStart = 0.88f,
+                        aoEnd = 0.80f,
+                        closeTip = true,
+                        radPow = 0.80f,
+                        grooveDepth = 0.0f,
+                    ),
+                    steps = 12,
+                    segs = 12,
+                    uvVScale = 0.7f,
+                )
+            }
         }
     }
 
-    private fun buildForkBranch(mesh: MeshAccumulator, target: BranchTarget) {
-        val steps = 7
-        val segs = 10
+    private fun buildGnarledForkCrownAndLimbs(mesh: MeshAccumulator) {
+        // Coaxial vertical Y-stem (tDelay=0.10 holds r=0.176m straight past y=0.82m so 100% of
+        // trunk dome [0.64..0.90m] stays completely buried inside the smooth Y-fork!)
+        val swayAtForkX = sin(0.75f * 1.4f) * 0.005f
+        val swayAtForkZ = cos(0.75f * 1.3f + 0.3f) * 0.004f
+
+        val leftMain = CubicLimbSpec(
+            p0x = swayAtForkX - 0.006f, p0y = 0.60f, p0z = swayAtForkZ + 0.002f,
+            p1x = swayAtForkX - 0.016f, p1y = 1.08f, p1z = swayAtForkZ + 0.005f,
+            p2x = -0.36f, p2y = 1.66f, p2z = 0.12f,
+            p3x = -1.28f, p3y = 2.50f, p3z = 0.26f,
+            rStart = 0.176f, rEnd = 0.056f,
+            aoStart = 0.98f, aoEnd = 0.68f,
+            closeTip = true, radPow = 0.84f, grooveDepth = 0.003f, twistRate = 0.18f, tDelay = 0.10f,
+        )
+        val rightMain = CubicLimbSpec(
+            p0x = swayAtForkX + 0.006f, p0y = 0.60f, p0z = swayAtForkZ + 0.002f,
+            p1x = swayAtForkX + 0.016f, p1y = 1.08f, p1z = swayAtForkZ + 0.005f,
+            p2x = 0.38f, p2y = 1.70f, p2z = 0.10f,
+            p3x = 1.34f, p3y = 2.56f, p3z = 0.22f,
+            rStart = 0.176f, rEnd = 0.056f,
+            aoStart = 0.98f, aoEnd = 0.68f,
+            closeTip = true, radPow = 0.84f, grooveDepth = 0.003f, twistRate = 0.18f, tDelay = 0.10f,
+        )
+        val rearMain = CubicLimbSpec(
+            p0x = swayAtForkX, p0y = 0.64f, p0z = swayAtForkZ - 0.008f,
+            p1x = swayAtForkX + 0.008f, p1y = 1.14f, p1z = swayAtForkZ - 0.028f,
+            p2x = 0.08f, p2y = 1.82f, p2z = -0.56f,
+            p3x = 0.18f, p3y = 2.58f, p3z = -1.24f,
+            rStart = 0.168f, rEnd = 0.054f,
+            aoStart = 0.96f, aoEnd = 0.68f,
+            closeTip = true, radPow = 0.84f, grooveDepth = 0.003f, twistRate = 0.18f, tDelay = 0.09f,
+        )
+
+        val mainBoughs = listOf(leftMain, rightMain, rearMain)
+        for (bough in mainBoughs) {
+            buildSculptedBezierLimb(mesh, bough, steps = 22, segs = 16, uvVScale = 1.6f)
+        }
+
+        // Secondary limbs use p1 = parent tangent (ptAhead) and penetrate cleanly inside foliage clusters
+        data class BranchAttach(val parent: CubicLimbSpec, val t: Float, val dx: Float, val dy: Float, val dz: Float)
+        val subBranches = listOf(
+            BranchAttach(rightMain, 0.48f, 0.42f, 1.02f, 0.80f),
+            BranchAttach(rightMain, 0.60f, 0.52f, 0.92f, -0.62f),
+            BranchAttach(leftMain, 0.50f, -0.46f, 1.00f, -0.72f),
+            BranchAttach(leftMain, 0.62f, -0.34f, 0.94f, 0.70f),
+            BranchAttach(rearMain, 0.52f, -0.74f, 0.94f, -0.26f),
+            BranchAttach(rearMain, 0.60f, 0.66f, 0.92f, -0.22f),
+        )
+        for (sub in subBranches) {
+            val pt0 = sub.parent.evalPoint((sub.t - 0.06f).coerceAtLeast(0.20f))
+            val ptRef = sub.parent.evalPoint(sub.t)
+            val ptAhead = sub.parent.evalPoint((sub.t + 0.10f).coerceAtMost(0.95f))
+            val rad = sub.parent.evalRadius(sub.t)
+            val endX = ptRef[0] + sub.dx
+            val endY = ptRef[1] + sub.dy
+            val endZ = ptRef[2] + sub.dz
+            buildSculptedBezierLimb(
+                mesh = mesh,
+                spec = CubicLimbSpec(
+                    p0x = pt0[0], p0y = pt0[1], p0z = pt0[2],
+                    p1x = ptAhead[0], p1y = ptAhead[1], p1z = ptAhead[2],
+                    p2x = ptRef[0] + sub.dx * 0.56f, p2y = ptRef[1] + sub.dy * 0.70f, p2z = ptRef[2] + sub.dz * 0.56f,
+                    p3x = endX, p3y = endY, p3z = endZ,
+                    rStart = rad * 0.52f,
+                    rEnd = 0.022f,
+                    aoStart = 0.88f,
+                    aoEnd = 0.64f,
+                    closeTip = true,
+                    radPow = 0.85f,
+                    grooveDepth = 0.002f,
+                ),
+                steps = 14,
+                segs = 12,
+                uvVScale = 1.15f,
+            )
+        }
+    }
+
+    private fun buildSculptedBezierLimb(
+        mesh: MeshAccumulator,
+        spec: CubicLimbSpec,
+        steps: Int,
+        segs: Int,
+        uvVScale: Float,
+    ) {
         val ringStarts = IntArray(steps + 1)
+        var tipX = spec.p3x; var tipY = spec.p3y; var tipZ = spec.p3z
 
-        val endX = cos(target.yawRad) * target.reach
-        val endZ = sin(target.yawRad) * target.reach
-        val dirY = target.endY - target.startY
-        val totalLen = sqrt(endX * endX + dirY * dirY + endZ * endZ).coerceAtLeast(0.1f)
-        val ux = endX / totalLen; val uy = dirY / totalLen; val uz = endZ / totalLen
+        // Initialize Parallel Transport (Bishop) frame at base (t=0) and walk monotonically to tip (t=1)
+        // so cross-sections NEVER flip 90/180 deg when a branch curves across vertical!
+        var prevRx = 0f; var prevRy = 0f; var prevRz = 0f
+        var frameInitialized = false
 
-        // Perpendicular basis around limb
-        val rx = -sin(target.yawRad)
-        val ry = 0f
-        val rz = cos(target.yawRad)
-        val bx = uy * rz - uz * ry
-        val by = uz * rx - ux * rz
-        val bz = ux * ry - uy * rx
+        for (stepIdx in 0..steps) {
+            val t = stepIdx.toFloat() / steps.toFloat()
+            val i = steps - stepIdx // ringStarts[0] = tip (t=1), ringStarts[steps] = base (t=0)
+            val mt = 1.0f - t
 
-        // Build from tip down to trunk socket so outward winding matches (a,b,c),(b,d,c)
-        for (ri in 0..steps) {
-            val tFromTip = ri.toFloat() / steps.toFloat()
-            val alongFrac = 1.0f - tFromTip
-            val archY = sin(alongFrac * PI.toFloat()) * 0.12f
+            val cx = mt * mt * mt * spec.p0x + 3f * mt * mt * t * spec.p1x + 3f * mt * t * t * spec.p2x + t * t * t * spec.p3x
+            val cy = mt * mt * mt * spec.p0y + 3f * mt * mt * t * spec.p1y + 3f * mt * t * t * spec.p2y + t * t * t * spec.p3y
+            val cz = mt * mt * mt * spec.p0z + 3f * mt * mt * t * spec.p1z + 3f * mt * t * t * spec.p2z + t * t * t * spec.p3z
 
-            val cx = lerp(0.06f * cos(target.yawRad), endX, alongFrac)
-            val cy = lerp(target.startY, target.endY, alongFrac) + archY
-            val cz = lerp(0.06f * sin(target.yawRad), endZ, alongFrac)
-            val rad = lerp(target.baseRadius * 1.15f, target.baseRadius * 0.42f, alongFrac)
+            if (i == 0) {
+                tipX = cx; tipY = cy; tipZ = cz
+            }
 
-            ringStarts[ri] = mesh.positions.size / 3
-            for (si in 0..segs) {
-                val uFrac = si.toFloat() / segs.toFloat()
+            var tx = 3f * mt * mt * (spec.p1x - spec.p0x) + 6f * mt * t * (spec.p2x - spec.p1x) + 3f * t * t * (spec.p3x - spec.p2x)
+            var ty = 3f * mt * mt * (spec.p1y - spec.p0y) + 6f * mt * t * (spec.p2y - spec.p1y) + 3f * t * t * (spec.p3y - spec.p2y)
+            var tz = 3f * mt * mt * (spec.p1z - spec.p0z) + 6f * mt * t * (spec.p2z - spec.p1z) + 3f * t * t * (spec.p3z - spec.p2z)
+            val tLen = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-4f)
+            tx /= tLen; ty /= tLen; tz /= tLen
+
+            var rx: Float; var ry: Float; var rz: Float
+            if (!frameInitialized) {
+                val ux: Float; val uy: Float; val uz: Float
+                if (abs(ty) > 0.90f) {
+                    ux = 0f; uy = 0f; uz = 1f
+                } else {
+                    ux = 0f; uy = 1f; uz = 0f
+                }
+                rx = ty * uz - tz * uy
+                ry = tz * ux - tx * uz
+                rz = tx * uy - ty * ux
+                frameInitialized = true
+            } else {
+                val dot = prevRx * tx + prevRy * ty + prevRz * tz
+                rx = prevRx - dot * tx
+                ry = prevRy - dot * ty
+                rz = prevRz - dot * tz
+            }
+            val rLen = sqrt(rx * rx + ry * ry + rz * rz).coerceAtLeast(1e-4f)
+            rx /= rLen; ry /= rLen; rz /= rLen
+            prevRx = rx; prevRy = ry; prevRz = rz
+
+            val bx = ry * tz - rz * ty
+            val by = rz * tx - rx * tz
+            val bz = rx * ty - ry * tx
+
+            val baseRad = spec.evalRadius(t)
+            val ao = lerp(spec.aoStart, spec.aoEnd, t)
+
+            ringStarts[i] = mesh.positions.size / 3
+            for (s in 0..segs) {
+                val uFrac = s.toFloat() / segs.toFloat()
                 val theta = uFrac * 2f * PI.toFloat()
-                val cT = cos(theta)
-                val sT = sin(theta)
+                val cT = cos(theta); val sT = sin(theta)
+
+                val smoothGrooveWeight = min(1f, t * 4.5f) * (1f - t).coerceIn(0f, 1f)
+                val barkRib = sin(theta * 5f + t * spec.twistRate * 6f) * spec.grooveDepth * smoothGrooveWeight
+                val rad = (baseRad + barkRib).coerceAtLeast(0.005f)
 
                 val vx = cx + (rx * cT + bx * sT) * rad
                 val vy = cy + (ry * cT + by * sT) * rad
                 val vz = cz + (rz * cT + bz * sT) * rad
 
-                val shade = lerp(0.86f, 0.56f, alongFrac)
                 mesh.addVertex(
                     x = vx, y = vy, z = vz,
-                    u = uFrac,
-                    v = alongFrac * 1.6f,
-                    lr = srgbToLinear(0.96f * shade),
-                    lg = srgbToLinear(0.88f * shade),
-                    lb = srgbToLinear(0.78f * shade),
-                    tx = ux, ty = uy, tz = uz,
+                    u = BARK_LIMB_U_START + uFrac * BARK_LIMB_U_SPAN,
+                    v = t * uvVScale,
+                    lr = srgbToLinear((0.99f * ao).coerceIn(0.12f, 1.0f)),
+                    lg = srgbToLinear((0.95f * ao).coerceIn(0.10f, 1.0f)),
+                    lb = srgbToLinear((0.89f * ao).coerceIn(0.08f, 1.0f)),
+                    tx = tx, ty = ty, tz = tz,
                 )
             }
         }
 
-        for (ri in 0 until steps) {
-            val rowA = ringStarts[ri]
-            val rowB = ringStarts[ri + 1]
-            for (si in 0 until segs) {
-                val a = rowA + si
+        for (i in 0 until steps) {
+            val rowA = ringStarts[i]
+            val rowB = ringStarts[i + 1]
+            for (s in 0 until segs) {
+                val a = rowA + siSafe(s)
                 val b = a + 1
-                val c = rowB + si
+                val c = rowB + s
                 val d = c + 1
                 mesh.addTriangle(a, b, c)
                 mesh.addTriangle(b, d, c)
+            }
+        }
+
+        if (spec.closeBase) {
+            val baseRing = ringStarts[steps]
+            val baseAo = spec.aoStart
+            val baseVert = mesh.addVertex(
+                x = spec.p0x, y = spec.p0y.coerceAtLeast(-0.006f), z = spec.p0z,
+                u = BARK_LIMB_U_START + BARK_LIMB_U_SPAN * 0.5f, v = 0f,
+                lr = srgbToLinear((0.99f * baseAo).coerceIn(0.12f, 1.0f)),
+                lg = srgbToLinear((0.95f * baseAo).coerceIn(0.10f, 1.0f)),
+                lb = srgbToLinear((0.89f * baseAo).coerceIn(0.08f, 1.0f)),
+            )
+            for (s in 0 until segs) {
+                mesh.addTriangle(baseRing + s, baseRing + s + 1, baseVert)
+            }
+        }
+
+        if (spec.closeTip) {
+            val tipRing = ringStarts[0]
+            val tipAo = spec.aoEnd
+            val tipVert = mesh.addVertex(
+                x = tipX, y = tipY.coerceAtLeast(-0.015f), z = tipZ,
+                u = BARK_LIMB_U_START + BARK_LIMB_U_SPAN * 0.5f, v = uvVScale,
+                lr = srgbToLinear((0.99f * tipAo).coerceIn(0.12f, 1.0f)),
+                lg = srgbToLinear((0.95f * tipAo).coerceIn(0.10f, 1.0f)),
+                lb = srgbToLinear((0.89f * tipAo).coerceIn(0.08f, 1.0f)),
+            )
+            for (s in 0 until segs) {
+                mesh.addTriangle(tipVert, tipRing + s + 1, tipRing + s)
             }
         }
     }
 
-    private fun addFoliagePuffVolume(mesh: MeshAccumulator, puff: FoliagePuff, seedOffset: Int) {
-        val latSteps = 8
-        val lonSteps = 14
-        val ringStarts = IntArray(latSteps + 1)
+    private fun siSafe(s: Int): Int = s
 
-        for (lat in 0..latSteps) {
-            val vFrac = lat.toFloat() / latSteps.toFloat()
-            val phi = vFrac * PI.toFloat()
-            val sinP = sin(phi)
-            val cosP = cos(phi)
+    /**
+     * Recessed inner shaded canopy volume (coreInset = 0.80) so outer layered leaf-spray cards
+     * build 100% of the ruffled leafy perimeter without smooth core spheres peeking through!
+     */
+    private fun addSculptedCloudCore(
+        mesh: MeshAccumulator,
+        cluster: FoliageCluster,
+        allClusters: List<FoliageCluster>,
+        clusterIdx: Int,
+    ) {
+        val subdiv = 8
+        val faces = arrayOf(
+            arrayOf(floatArrayOf(1f, 0f, 0f), floatArrayOf(0f, 0f, -1f), floatArrayOf(0f, 1f, 0f)),
+            arrayOf(floatArrayOf(-1f, 0f, 0f), floatArrayOf(0f, 0f, 1f), floatArrayOf(0f, 1f, 0f)),
+            arrayOf(floatArrayOf(0f, 1f, 0f), floatArrayOf(1f, 0f, 0f), floatArrayOf(0f, 0f, -1f)),
+            arrayOf(floatArrayOf(0f, -1f, 0f), floatArrayOf(1f, 0f, 0f), floatArrayOf(0f, 0f, 1f)),
+            arrayOf(floatArrayOf(0f, 0f, 1f), floatArrayOf(1f, 0f, 0f), floatArrayOf(0f, 1f, 0f)),
+            arrayOf(floatArrayOf(0f, 0f, -1f), floatArrayOf(-1f, 0f, 0f), floatArrayOf(0f, 1f, 0f)),
+        )
 
-            ringStarts[lat] = mesh.positions.size / 3
-            for (lon in 0..lonSteps) {
-                val uFrac = lon.toFloat() / lonSteps.toFloat()
-                val theta = uFrac * 2f * PI.toFloat()
-                val cosT = cos(theta)
-                val sinT = sin(theta)
+        val seedOffset = clusterIdx * 17
+        for (face in faces) {
+            val fn = face[0]; val fu = face[1]; val fv = face[2]
+            val grid = Array(subdiv + 1) { IntArray(subdiv + 1) }
 
-                // Organic hand-sculpted lumpiness (not a rigid smooth sphere)
-                val nx = sinP * cosT
-                val ny = cosP
-                val nz = sinP * sinT
-                val lump = 1.0f +
-                    0.12f * sin(theta * 3f + seedOffset * 0.4f) * sinP +
-                    0.09f * cos(phi * 4f - theta * 2f + seedOffset * 0.7f) * sinP
+            for (iy in 0..subdiv) {
+                val vyNorm = (iy.toFloat() / subdiv.toFloat()) * 2f - 1f
+                for (ix in 0..subdiv) {
+                    val uxNorm = (ix.toFloat() / subdiv.toFloat()) * 2f - 1f
 
-                // Flatten underside slightly like painted foliage pillows
-                val ySquash = if (ny < 0f) 0.74f else 1.0f
-                val vx = puff.cx + nx * puff.rx * lump
-                val vy = puff.cy + ny * puff.ry * ySquash * lump
-                val vz = puff.cz + nz * puff.rz * lump
+                    val cx = fn[0] + fu[0] * uxNorm + fv[0] * vyNorm
+                    val cy = fn[1] + fu[1] * uxNorm + fv[1] * vyNorm
+                    val cz = fn[2] + fu[2] * uxNorm + fv[2] * vyNorm
+                    val len = sqrt(cx * cx + cy * cy + cz * cz).coerceAtLeast(1e-5f)
+                    val nx = cx / len
+                    val ny = cy / len
+                    val nz = cz / len
 
-                // Hand-painted vertical & crown lighting gradient baked in linear COLOR_0
-                val upLight = (ny * 0.5f + 0.5f).coerceIn(0f, 1f)
-                val shade = lerp(0.46f, 1.06f, (upLight * 0.65f + puff.sunBias * 0.35f).coerceIn(0f, 1f))
-                val lr = srgbToLinear((0.86f * shade).coerceIn(0.06f, 1.0f))
-                val lg = srgbToLinear((0.96f * shade).coerceIn(0.08f, 1.0f))
-                val lb = srgbToLinear((0.72f * shade).coerceIn(0.04f, 1.0f))
+                    val lump = 1.0f +
+                        0.12f * sin(nx * 4.2f + seedOffset * 0.6f) * cos(nz * 3.9f) +
+                        0.08f * cos(ny * 4.6f - nx * 2.8f + seedOffset * 0.4f)
 
-                mesh.addVertex(
-                    x = vx, y = vy, z = vz,
-                    u = uFrac * 2.0f,
-                    v = vFrac * 1.4f,
-                    lr = lr, lg = lg, lb = lb,
-                    tx = -sinT, ty = 0f, tz = cosT,
-                )
+                    val yScale = if (ny < 0f) 0.68f else 1.0f
+                    val coreInset = 0.80f
+                    val px = cluster.cx + nx * cluster.rx * coreInset * lump
+                    val py = cluster.cy + ny * cluster.ry * coreInset * yScale * lump
+                    val pz = cluster.cz + nz * cluster.rz * coreInset * lump
+
+                    val creviceAo = computeClusterCreviceAo(px, py, pz, clusterIdx, allClusters)
+                    val upLight = ((ny * 0.5f + 0.5f) * 0.60f + cluster.sunBias * 0.40f).coerceIn(0f, 1f)
+                    val shade = (lerp(0.52f, 0.90f, upLight) * creviceAo).coerceIn(0.36f, 0.92f)
+
+                    val lr = srgbToLinear((lerp(0.82f, 0.98f, upLight) * shade).coerceIn(0.16f, 1.0f))
+                    val lg = srgbToLinear((lerp(0.90f, 0.98f, upLight) * shade).coerceIn(0.20f, 1.0f))
+                    val lb = srgbToLinear((lerp(0.74f, 0.86f, upLight) * shade).coerceIn(0.12f, 1.0f))
+
+                    val texU = (uxNorm * 0.5f + 0.5f) * 1.15f + seedOffset * 0.13f
+                    val texV = (vyNorm * 0.5f + 0.5f) * 1.15f + seedOffset * 0.19f
+
+                    grid[iy][ix] = mesh.addVertex(
+                        x = px, y = py, z = pz,
+                        u = texU,
+                        v = texV,
+                        lr = lr, lg = lg, lb = lb,
+                        tx = fu[0], ty = fu[1], tz = fu[2],
+                    )
+                }
             }
-        }
 
-        for (lat in 0 until latSteps) {
-            val rowA = ringStarts[lat]
-            val rowB = ringStarts[lat + 1]
-            for (lon in 0 until lonSteps) {
-                val a = rowA + lon
-                val b = a + 1
-                val c = rowB + lon
-                val d = c + 1
-                mesh.addTriangle(a, b, c)
-                mesh.addTriangle(b, d, c)
+            for (iy in 0 until subdiv) {
+                for (ix in 0 until subdiv) {
+                    val a = grid[iy][ix]
+                    val b = grid[iy][ix + 1]
+                    val c = grid[iy + 1][ix]
+                    val d = grid[iy + 1][ix + 1]
+                    mesh.addTriangle(a, b, c)
+                    mesh.addTriangle(b, d, c)
+                }
             }
         }
     }
 
     /**
-     * Scatters angled hand-painted alpha-cutout leaf cluster cards around the puff silhouette
-     * using outward spherical canopy normals so leaf edges catch light cleanly without dark card seams.
+     * Wraps every foliage cushion with 26 fuller overlapping curved leaf-spray shells
+     * (halfSize = 0.42..0.52m) sitting across [0.88..0.99] radius so neighboring sprays blend into
+     * cohesive sculpted oak foliage boughs rather than isolated mini-pompoms!
      */
-    private fun addPainterlyLeafTuftCards(mesh: MeshAccumulator, puff: FoliagePuff, seedOffset: Int) {
-        val cardCount = 8
-        for (i in 0 until cardCount) {
-            val golden = (i + 0.5f) / cardCount.toFloat()
-            val ny = lerp(-0.35f, 0.92f, golden)
+    private fun addTangentHuggedLeafPlumes(
+        mesh: MeshAccumulator,
+        cluster: FoliageCluster,
+        allClusters: List<FoliageCluster>,
+        clusterIdx: Int,
+    ) {
+        val count = 26
+        val seedOffset = clusterIdx * 31
+        for (i in 0 until count) {
+            val golden = (i + 0.5f) / count.toFloat()
+            val ny = lerp(-0.46f, 0.96f, golden)
             val rPlane = sqrt((1f - ny * ny).coerceAtLeast(0.02f))
-            val theta = (i * 2.39996f) + seedOffset * 0.63f
+            val theta = (i * 2.39996f) + seedOffset * 0.61f
             val nx = rPlane * cos(theta)
             val nz = rPlane * sin(theta)
 
-            val anchorX = puff.cx + nx * puff.rx * 0.88f
-            val anchorY = puff.cy + ny * puff.ry * (if (ny < 0f) 0.72f else 0.90f)
-            val anchorZ = puff.cz + nz * puff.rz * 0.88f
+            val radialPush = lerp(0.88f, 0.98f, hash2(i * 5 + seedOffset, 19))
+            val ax = cluster.cx + nx * cluster.rx * radialPush
+            val ay = cluster.cy + ny * cluster.ry * (if (ny < 0f) 0.70f else 1.0f) * radialPush
+            val az = cluster.cz + nz * cluster.rz * radialPush
 
-            // Spherical crown normal shared across all corners of this tuft card
-            val cLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(0.001f)
-            val snx = nx / cLen
-            val sny = (ny + 0.25f) / cLen
-            val snz = nz / cLen
+            val nLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-4f)
+            val snx = nx / nLen
+            val sny = ny / nLen
+            val snz = nz / nLen
 
-            // Card basis: tangent right & upward tilt
-            val rx = -sin(theta)
-            val rz = cos(theta)
-            val upX = snx * 0.25f
-            val upY = 0.94f
-            val upZ = snz * 0.25f
+            val tx = -sin(theta)
+            val ty = 0f
+            val tz = cos(theta)
+            var bx = sny * tz - snz * ty
+            var by = snz * tx - snx * tz
+            var bz = snx * ty - sny * tx
+            val bLen = sqrt(bx * bx + by * by + bz * bz).coerceAtLeast(1e-4f)
+            bx /= bLen; by /= bLen; bz /= bLen
 
-            val halfW = 0.42f + (i % 3) * 0.05f
-            val cardH = 0.50f + ((i + 1) % 2) * 0.08f
+            val roll = (hash2(i * 7 + seedOffset, 23) - 0.5f) * 0.90f
+            val cr = cos(roll); val sr = sin(roll)
+            val rX = tx * cr + bx * sr; val rY = ty * cr + by * sr; val rZ = tz * cr + bz * sr
+            val uX = -tx * sr + bx * cr; val uY = -ty * sr + by * cr; val uZ = -tz * sr + bz * cr
 
-            val upLight = (ny * 0.5f + 0.5f).coerceIn(0f, 1f)
-            val shade = lerp(0.56f, 1.08f, (upLight * 0.62f + puff.sunBias * 0.38f).coerceIn(0f, 1f))
-            val lr = srgbToLinear((0.88f * shade).coerceIn(0.08f, 1.0f))
-            val lg = srgbToLinear((0.98f * shade).coerceIn(0.10f, 1.0f))
-            val lb = srgbToLinear((0.72f * shade).coerceIn(0.05f, 1.0f))
+            val halfSize = 0.43f + (i % 3) * 0.048f
+            val cupDepth = 0.16f
 
-            // Primary fan quad
-            addTuftQuad(
-                mesh,
-                anchorX, anchorY, anchorZ,
-                rx * halfW, 0f, rz * halfW,
-                upX * cardH, upY * cardH, upZ * cardH,
-                snx, sny, snz,
-                lr, lg, lb,
-            )
-            // Crossed perpendicular fan quad (75 deg) for lush 3D volume from all 360-deg orbit angles
-            val rx2 = rx * 0.26f + snx * 0.96f
-            val rz2 = rz * 0.26f + snz * 0.96f
-            addTuftQuad(
-                mesh,
-                anchorX, anchorY, anchorZ,
-                rx2 * halfW * 0.92f, 0.06f, rz2 * halfW * 0.92f,
-                upX * cardH * 0.95f, upY * cardH * 0.95f, upZ * cardH * 0.95f,
-                snx, sny, snz,
-                lr, lg, lb,
-            )
-        }
-    }
+            val creviceAo = computeClusterCreviceAo(ax, ay, az, clusterIdx, allClusters)
+            val upLight = ((sny * 0.5f + 0.5f) * 0.64f + cluster.sunBias * 0.36f).coerceIn(0f, 1f)
+            val shade = (lerp(0.62f, 1.04f, upLight) * creviceAo).coerceIn(0.42f, 1.04f)
 
-    private fun addTuftQuad(
-        mesh: MeshAccumulator,
-        cx: Float,
-        cy: Float,
-        cz: Float,
-        hx: Float,
-        hy: Float,
-        hz: Float,
-        ux: Float,
-        uy: Float,
-        uz: Float,
-        nx: Float,
-        ny: Float,
-        nz: Float,
-        lr: Float,
-        lg: Float,
-        lb: Float,
-    ) {
-        val baseOffsetY = -0.18f
-        val v0 = mesh.addVertex(cx - hx, cy + baseOffsetY - hy, cz - hz, 0f, 1f, lr, lg, lb, nx, ny, nz, hx, hy, hz)
-        val v1 = mesh.addVertex(cx + hx, cy + baseOffsetY + hy, cz + hz, 1f, 1f, lr, lg, lb, nx, ny, nz, hx, hy, hz)
-        val v2 = mesh.addVertex(cx + hx + ux, cy + baseOffsetY + hy + uy, cz + hz + uz, 1f, 0f, lr, lg, lb, nx, ny, nz, hx, hy, hz)
-        val v3 = mesh.addVertex(cx - hx + ux, cy + baseOffsetY - hy + uy, cz - hz + uz, 0f, 0f, lr, lg, lb, nx, ny, nz, hx, hy, hz)
-        mesh.addTriangle(v0, v1, v2)
-        mesh.addTriangle(v0, v2, v3)
-    }
+            val colR = srgbToLinear((lerp(0.84f, 1.00f, upLight) * shade).coerceIn(0.20f, 1.0f))
+            val colG = srgbToLinear((lerp(0.92f, 1.00f, upLight) * shade).coerceIn(0.24f, 1.0f))
+            val colB = srgbToLinear((lerp(0.76f, 0.88f, upLight) * shade).coerceIn(0.14f, 1.0f))
 
-    /**
-     * Hand-painted warm chocolate/chestnut bark with flowing brush striations and carved oval tree knots.
-     */
-    private fun generateHandPaintedBarkMaps(size: Int): Triple<ByteArray, ByteArray, ByteArray> {
-        val count = size * size
-        val hBuf = FloatArray(count)
-        val alb = ByteArray(count * 4)
-        val nrm = ByteArray(count * 4)
-        val mr = ByteArray(count * 4)
+            val trNx = snx * 0.82f + (ax * 0.12f)
+            val trNy = sny * 0.82f + 0.45f
+            val trNz = snz * 0.82f + (az * 0.12f)
 
-        for (y in 0 until size) {
-            val fy = y.toFloat() / size.toFloat()
-            for (x in 0 until size) {
-                val fx = x.toFloat() / size.toFloat()
+            val quad = (i + seedOffset) and 3
+            val qx = (quad and 1) * 0.5f
+            val qy = ((quad ushr 1) and 1) * 0.5f
+            val pad = 0.015f
 
-                // Flowing hand-painted vertical bark strokes
-                val flowWarp = periodicFbm(fx, fy, baseFreq = 4, octaves = 3)
-                var groove = sin(fx * 2f * PI.toFloat() * 9f + flowWarp * 4.4f) * 0.5f + 0.5f
-                val brushBands = periodicValueNoise(fx * 24f + flowWarp * 2.5f, fy * 6f, 24)
-                val fineStroke = periodicValueNoise(fx * 48f, fy * 12f, 48)
+            val gridIdx = IntArray(9)
+            for (gy in 0..2) {
+                val fy = (gy - 1).toFloat()
+                val vNorm = gy * 0.5f
+                val uvV = qy + lerp(pad, 0.5f - pad, 1f - vNorm)
+                for (gx in 0..2) {
+                    val fx = (gx - 1).toFloat()
+                    val uNorm = gx * 0.5f
+                    val uvU = qx + lerp(pad, 0.5f - pad, uNorm)
 
-                // Paint 2 stylistic oval wood knots wrapping softly around the mid-trunk
-                val knot1 = evalBarkKnot(fx, fy, kx = 0.28f, ky = 0.44f, rx = 0.068f, ry = 0.125f)
-                val knot2 = evalBarkKnot(fx, fy, kx = 0.72f, ky = 0.64f, rx = 0.058f, ry = 0.110f)
-                val knotRing = max(knot1.first, knot2.first)
-                val knotHollow = max(knot1.second, knot2.second)
+                    val edgeSq = fx * fx + fy * fy
+                    val lift = -edgeSq * cupDepth * 0.56f + 0.06f
+                    val extraDroop = if (ny < 0.0f && fy < 0f) cluster.droop * (-fy) * 0.36f else 0f
 
-                val ridge = (groove * 0.58f + brushBands * 0.30f + fineStroke * 0.12f).coerceIn(0f, 1f)
-                val h = (ridge * 0.68f + knotRing * 0.42f - knotHollow * 0.55f).coerceIn(0f, 1f)
-                val idx = y * size + x
-                hBuf[idx] = h
+                    val vx = ax + (rX * fx + uX * fy) * halfSize + snx * lift
+                    val vy = ay + (rY * fx + uY * fy) * halfSize + sny * lift - extraDroop
+                    val vz = az + (rZ * fx + uZ * fy) * halfSize + snz * lift
 
-                // Painterly gouache chestnut palette (warm umber darks -> golden cinnamon highlights)
-                var r = lerp(0.24f, 0.58f, ridge)
-                var g = lerp(0.13f, 0.34f, ridge)
-                var b = lerp(0.07f, 0.18f, ridge)
-
-                if (knotRing > 0.05f) {
-                    r = lerp(r, 0.62f, knotRing * 0.65f)
-                    g = lerp(g, 0.38f, knotRing * 0.65f)
-                    b = lerp(b, 0.20f, knotRing * 0.65f)
+                    gridIdx[gy * 3 + gx] = mesh.addVertex(
+                        x = vx, y = vy, z = vz,
+                        u = uvU, v = uvV,
+                        lr = colR, lg = colG, lb = colB,
+                        nx = trNx, ny = trNy, nz = trNz,
+                        tx = rX, ty = rY, tz = rZ,
+                    )
                 }
-                if (knotHollow > 0.05f) {
-                    r = lerp(r, 0.15f, knotHollow * 0.85f)
-                    g = lerp(g, 0.08f, knotHollow * 0.85f)
-                    b = lerp(b, 0.05f, knotHollow * 0.85f)
+            }
+            for (gy in 0 until 2) {
+                for (gx in 0 until 2) {
+                    val a = gridIdx[gy * 3 + gx]
+                    val b = gridIdx[gy * 3 + gx + 1]
+                    val c = gridIdx[(gy + 1) * 3 + gx]
+                    val d = gridIdx[(gy + 1) * 3 + gx + 1]
+                    mesh.addTriangle(a, b, c)
+                    mesh.addTriangle(b, d, c)
                 }
-
-                val p4 = idx * 4
-                alb[p4] = (r * 255f).toInt().coerceIn(0, 255).toByte()
-                alb[p4 + 1] = (g * 255f).toInt().coerceIn(0, 255).toByte()
-                alb[p4 + 2] = (b * 255f).toInt().coerceIn(0, 255).toByte()
-                alb[p4 + 3] = 255.toByte()
-
-                // Strictly matte painted wood
-                val rough = ((0.88f + (1f - ridge) * 0.09f).coerceIn(0.82f, 0.98f) * 255f).toInt()
-                mr[p4] = 0; mr[p4 + 1] = rough.toByte(); mr[p4 + 2] = 0; mr[p4 + 3] = 255.toByte()
             }
         }
-
-        computeWrappedNormalMap(hBuf, nrm, size, strength = 2.6f)
-        return Triple(alb, nrm, mr)
     }
 
-    /** Returns Pair(outerRaisedRim, darkInnerHollow) for hand-painted oval bark knots. */
-    private fun evalBarkKnot(fx: Float, fy: Float, kx: Float, ky: Float, rx: Float, ry: Float): Pair<Float, Float> {
-        var dx = abs(fx - kx)
-        if (dx > 0.5f) dx = 1f - dx
-        var dy = abs(fy - ky)
-        if (dy > 0.5f) dy = 1f - dy
-        val dist = hypot(dx / rx, dy / ry)
-        val hollow = (1f - (dist / 0.52f)).coerceIn(0f, 1f).pow(1.5f)
-        val rim = exp(-(((dist - 0.85f) / 0.28f) * ((dist - 0.85f) / 0.28f)))
-        return Pair(rim, hollow)
-    }
-
-    /**
-     * Hand-painted overlapping olive-moss leaf brushstroke texture for solid canopy puffs.
-     */
-    private fun generateHandPaintedCanopyMaps(size: Int): Triple<ByteArray, ByteArray, ByteArray> {
-        val count = size * size
-        val hBuf = FloatArray(count)
-        val alb = ByteArray(count * 4)
-        val nrm = ByteArray(count * 4)
-        val mr = ByteArray(count * 4)
-
-        // Base soft dark olive-forest wash
-        for (i in 0 until count) {
-            hBuf[i] = 0.25f
-            val p4 = i * 4
-            alb[p4] = 54
-            alb[p4 + 1] = 68
-            alb[p4 + 2] = 26
-            alb[p4 + 3] = 255.toByte()
+    private fun computeClusterCreviceAo(
+        px: Float,
+        py: Float,
+        pz: Float,
+        selfIdx: Int,
+        clusters: List<FoliageCluster>,
+    ): Float {
+        var ao = 1.0f
+        for ((j, other) in clusters.withIndex()) {
+            if (j == selfIdx) continue
+            val dx = (px - other.cx) / other.rx
+            val dy = (py - other.cy) / other.ry
+            val dz = (pz - other.cz) / other.rz
+            val d = sqrt(dx * dx + dy * dy + dz * dz)
+            if (d < 1.18f) {
+                val depth = (1f - d / 1.18f).coerceIn(0f, 1f)
+                ao = min(ao, lerp(1.0f, 0.56f, depth))
+            }
         }
-
-        // Paint 220 layered broad gouache leaf petals wrapping seamlessly across UV edges
-        val strokeCount = 220
-        for (s in 0 until strokeCount) {
-            val h0 = hash2(s * 7 + 1, 13)
-            val h1 = hash2(s * 11 + 3, 29)
-            val h2 = hash2(s * 17 + 5, 43)
-            val h3 = hash2(s * 23 + 7, 59)
-
-            val cx = h0
-            val cy = h1
-            val layerFrac = s.toFloat() / strokeCount.toFloat()
-            val leafAngle = (h2 - 0.5f) * 1.45f + PI.toFloat() * 0.5f
-            val leafLen = lerp(0.055f, 0.088f, h3)
-            val leafWid = leafLen * 0.44f
-
-            // Transition from deep moss olive underneath strokes to warm sunlit chartreuse on top strokes
-            val tone = (layerFrac * 0.72f + h3 * 0.28f).coerceIn(0f, 1f)
-            val baseR = lerp(0.24f, 0.58f, tone)
-            val baseG = lerp(0.32f, 0.68f, tone)
-            val baseB = lerp(0.10f, 0.22f, tone)
-
-            paintPeriodicLeafStroke(
-                alb = alb,
-                hBuf = hBuf,
-                size = size,
-                cxNorm = cx,
-                cyNorm = cy,
-                angleRad = leafAngle,
-                lenNorm = leafLen,
-                widNorm = leafWid,
-                r = baseR,
-                g = baseG,
-                b = baseB,
-                heightLift = 0.28f + layerFrac * 0.68f,
-                alphaSoft = false,
-            )
-        }
-
-        for (i in 0 until count) {
-            val p4 = i * 4
-            val rough = (232 + ((hBuf[i] - 0.5f) * 14f).toInt()).coerceIn(212, 248)
-            mr[p4] = 0; mr[p4 + 1] = rough.toByte(); mr[p4 + 2] = 0; mr[p4 + 3] = 255.toByte()
-        }
-
-        computeWrappedNormalMap(hBuf, nrm, size, strength = 1.6f)
-        return Triple(alb, nrm, mr)
+        return ao
     }
 
     /**
-     * Generates a crisp RGBA hand-painted botanical leaf-cluster cutout texture for alpha-masked cards.
-     * RGB is pre-filled everywhere with painted olive pigment so mipmapping/bilinear filtering never shows black rims.
+     * Paints a bespoke split-zone oak bark texture:
+     * - Left 68% [0 .. 0.68]: Trunk bark with 2 bold, swirling concentric oak knots aligned 1:1 with 3D hollows
+     * - Right 32% [0.68 .. 1.0]: Clean seamless wood ridges for roots & upper boughs
      */
-    private fun generateHandPaintedLeafSprayRgba(size: Int): ByteArray {
-        val count = size * size
-        val alb = ByteArray(count * 4)
-        val alphaMask = FloatArray(count)
-        val hDummy = FloatArray(count)
+    private fun paintHandPaintedBarkTextures(size: Int): Triple<ByteArray, ByteArray, ByteArray> {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val s = size.toFloat()
 
-        // Pre-fill rich olive RGB everywhere (alpha starts at 0)
-        for (i in 0 until count) {
-            val p4 = i * 4
-            alb[p4] = 98
-            alb[p4 + 1] = 118
-            alb[p4 + 2] = 42
-            alb[p4 + 3] = 0
+        canvas.drawColor(Color.rgb(104, 60, 32))
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
         }
 
-        // Compose an organic fan spray of 15 overlapping pointed hand-painted leaves
-        val leafFan = listOf(
-            floatArrayOf(0.50f, 0.80f, -1.57f, 0.28f, 0.11f, 0.25f),
-            floatArrayOf(0.36f, 0.76f, -1.96f, 0.26f, 0.105f, 0.32f),
-            floatArrayOf(0.64f, 0.76f, -1.18f, 0.26f, 0.105f, 0.34f),
-            floatArrayOf(0.24f, 0.68f, -2.35f, 0.24f, 0.10f, 0.38f),
-            floatArrayOf(0.76f, 0.68f, -0.78f, 0.24f, 0.10f, 0.40f),
-            floatArrayOf(0.32f, 0.56f, -2.05f, 0.26f, 0.11f, 0.52f),
-            floatArrayOf(0.68f, 0.56f, -1.08f, 0.26f, 0.11f, 0.55f),
-            floatArrayOf(0.50f, 0.58f, -1.57f, 0.28f, 0.115f, 0.60f),
-            floatArrayOf(0.22f, 0.46f, -2.42f, 0.22f, 0.095f, 0.64f),
-            floatArrayOf(0.78f, 0.46f, -0.72f, 0.22f, 0.095f, 0.66f),
-            floatArrayOf(0.38f, 0.40f, -1.85f, 0.25f, 0.105f, 0.78f),
-            floatArrayOf(0.62f, 0.40f, -1.28f, 0.25f, 0.105f, 0.80f),
-            floatArrayOf(0.50f, 0.34f, -1.57f, 0.25f, 0.11f, 0.90f),
-            floatArrayOf(0.42f, 0.24f, -1.75f, 0.19f, 0.09f, 0.95f),
-            floatArrayOf(0.58f, 0.24f, -1.38f, 0.19f, 0.09f, 0.98f),
-        )
-
-        for (spec in leafFan) {
-            val tone = spec[5]
-            paintLeafSprayPetal(
-                alb = alb,
-                alphaMask = alphaMask,
-                hBuf = hDummy,
-                size = size,
-                cxNorm = spec[0],
-                cyNorm = spec[1],
-                angleRad = spec[2],
-                lenNorm = spec[3],
-                widNorm = spec[4],
-                r = lerp(0.26f, 0.62f, tone),
-                g = lerp(0.34f, 0.72f, tone),
-                b = lerp(0.11f, 0.23f, tone),
+        val twoPi = 2f * PI.toFloat()
+        val knotImageCoords = sculptedKnots.map { k ->
+            floatArrayOf(
+                (k.theta / twoPi) * BARK_TRUNK_U_MAX,
+                1.0f - k.hFrac,
+                (k.radiusAngular / twoPi) * BARK_TRUNK_U_MAX * 1.12f,
+                k.radiusVertical * 0.92f,
             )
         }
 
-        for (i in 0 until count) {
-            alb[i * 4 + 3] = (alphaMask[i].coerceIn(0f, 1f) * 255f).toInt().toByte()
+        fun deflectTrunkX(px: Float, py: Float): Float {
+            val nx = px / s
+            if (nx > BARK_TRUNK_U_MAX) return px
+            val ny = ((py / s) % 1f + 1f) % 1f
+            var offX = 0f
+            for (k in knotImageCoords) {
+                var dx = nx - k[0]
+                if (dx > BARK_TRUNK_U_MAX * 0.5f) dx -= BARK_TRUNK_U_MAX
+                if (dx < -BARK_TRUNK_U_MAX * 0.5f) dx += BARK_TRUNK_U_MAX
+                val dy = ny - k[1]
+                val dist = sqrt((dx / k[2]).pow(2) + (dy / k[3]).pow(2))
+                if (dist in 0.45f..2.2f) {
+                    val push = (1f - (dist - 0.45f) / 1.75f).coerceIn(0f, 1f) * k[2] * 0.92f * s
+                    offX += if (dx >= 0f) push else -push
+                }
+            }
+            return px + offX
         }
+
+        val trunkW = BARK_TRUNK_U_MAX * s
+        for (i in 0 until 250) {
+            val h0 = hash2(i * 7 + 3, 19)
+            val h1 = hash2(i * 11 + 5, 37)
+            val h2 = hash2(i * 13 + 7, 53)
+            val h3 = hash2(i * 17 + 9, 71)
+
+            val cx = h0 * trunkW
+            val yStart = h1 * s
+            val len = lerp(0.18f, 0.56f, h2) * s
+            val halfW = lerp(0.0045f, 0.014f, h2) * s
+            val wobble = (h3 - 0.5f) * 0.036f * s
+
+            val y1 = yStart + len * 0.33f
+            val y2 = yStart + len * 0.66f
+            val y3 = yStart + len
+            val x0 = deflectTrunkX(cx, yStart)
+            val x1 = deflectTrunkX(cx + wobble, y1)
+            val x2 = deflectTrunkX(cx - wobble, y2)
+            val x3 = deflectTrunkX(cx + wobble * 0.35f, y3)
+
+            fillPaint.color = when (i % 7) {
+                0, 3 -> Color.argb(170, 56, 28, 14)
+                1, 4 -> Color.argb(135, 152, 100, 58)
+                else -> Color.argb(145, 124, 76, 40)
+            }
+
+            val ribbon = Path().apply {
+                moveTo(x0, yStart)
+                cubicTo(x1 - halfW, y1, x2 - halfW * 0.9f, y2, x3, y3)
+                cubicTo(x2 + halfW * 0.9f, y2, x1 + halfW, y1, x0, yStart)
+                close()
+            }
+
+            canvas.save()
+            canvas.clipRect(0f, 0f, trunkW, s)
+            for (ox in -1..1) {
+                for (oy in -1..1) {
+                    canvas.save()
+                    canvas.translate(ox * trunkW, oy * s)
+                    canvas.drawPath(ribbon, fillPaint)
+                    canvas.restore()
+                }
+            }
+            canvas.restore()
+        }
+
+        // Bold swirling oak knots + concentric collar rings aligned directly over 3D hollows
+        canvas.save()
+        canvas.clipRect(0f, 0f, trunkW, s)
+        for (k in knotImageCoords) {
+            val kx = k[0] * s; val ky = k[1] * s
+            val rx = k[2] * s; val ry = k[3] * s
+
+            val knotPath = Path().apply {
+                moveTo(kx, ky - ry)
+                cubicTo(kx + rx * 1.18f, ky - ry * 0.44f, kx + rx * 1.06f, ky + ry * 0.54f, kx, ky + ry)
+                cubicTo(kx - rx * 1.06f, ky + ry * 0.54f, kx - rx * 1.18f, ky - ry * 0.44f, kx, ky - ry)
+                close()
+            }
+            fillPaint.shader = LinearGradient(
+                kx - rx, ky, kx + rx, ky,
+                intArrayOf(Color.rgb(72, 38, 18), Color.rgb(124, 74, 38), Color.rgb(176, 120, 70)),
+                floatArrayOf(0.0f, 0.48f, 1.0f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawPath(knotPath, fillPaint)
+
+            // Inner ring collar
+            fillPaint.shader = null
+            fillPaint.color = Color.argb(175, 92, 52, 26)
+            canvas.save()
+            canvas.translate(kx, ky)
+            canvas.scale(0.76f, 0.80f)
+            canvas.translate(-kx, -ky)
+            canvas.drawPath(knotPath, fillPaint)
+            canvas.restore()
+
+            // Deep dark wood eye
+            fillPaint.color = Color.argb(236, 44, 20, 10)
+            canvas.save()
+            canvas.translate(kx, ky)
+            canvas.scale(0.46f, 0.56f)
+            canvas.translate(-kx, -ky)
+            canvas.drawPath(knotPath, fillPaint)
+            canvas.restore()
+
+            strokePaint.strokeWidth = 0.006f * s
+            strokePaint.color = Color.argb(195, 198, 140, 84)
+            canvas.drawArc(
+                kx - rx * 1.14f, ky - ry * 1.06f,
+                kx + rx * 1.14f, ky + ry * 1.06f,
+                -70f, 150f, false, strokePaint,
+            )
+            strokePaint.strokeWidth = 0.0038f * s
+            strokePaint.color = Color.argb(145, 70, 36, 18)
+            canvas.drawArc(
+                kx - rx * 0.90f, ky - ry * 0.88f,
+                kx + rx * 0.90f, ky + ry * 0.88f,
+                105f, 150f, false, strokePaint,
+            )
+        }
+        canvas.restore()
+
+        val limbStartPx = BARK_TRUNK_U_MAX * s
+        val limbW = s - limbStartPx
+        canvas.save()
+        canvas.clipRect(limbStartPx, 0f, s, s)
+        for (i in 0 until 120) {
+            val h0 = hash2(i * 11 + 503, 29)
+            val h1 = hash2(i * 13 + 701, 47)
+            val h2 = hash2(i * 17 + 907, 61)
+            val h3 = hash2(i * 19 + 313, 83)
+
+            val cx = limbStartPx + h0 * limbW
+            val yStart = h1 * s
+            val len = lerp(0.18f, 0.54f, h2) * s
+            val halfW = lerp(0.0045f, 0.014f, h2) * s
+            val wobble = (h3 - 0.5f) * 0.024f * s
+
+            val y1 = yStart + len * 0.33f
+            val y2 = yStart + len * 0.66f
+            val y3 = yStart + len
+
+            fillPaint.color = when (i % 7) {
+                0, 3 -> Color.argb(170, 56, 28, 14)
+                1, 4 -> Color.argb(135, 152, 100, 58)
+                else -> Color.argb(145, 124, 76, 40)
+            }
+
+            val ribbon = Path().apply {
+                moveTo(cx, yStart)
+                cubicTo(cx + wobble - halfW, y1, cx - wobble - halfW * 0.9f, y2, cx + wobble * 0.35f, y3)
+                cubicTo(cx - wobble + halfW * 0.9f, y2, cx + wobble + halfW, y1, cx, yStart)
+                close()
+            }
+            for (ox in -1..1) {
+                for (oy in -1..1) {
+                    canvas.save()
+                    canvas.translate(ox * limbW, oy * s)
+                    canvas.drawPath(ribbon, fillPaint)
+                    canvas.restore()
+                }
+            }
+        }
+        canvas.restore()
+
+        val alb = bitmapToRgbaAndBuildMaps(bmp, size, normalStrength = 2.3f, minRough = 216, maxRough = 246)
+        bmp.recycle()
         return alb
     }
 
-    private fun paintPeriodicLeafStroke(
-        alb: ByteArray,
-        hBuf: FloatArray,
-        size: Int,
-        cxNorm: Float,
-        cyNorm: Float,
-        angleRad: Float,
-        lenNorm: Float,
-        widNorm: Float,
-        r: Float,
-        g: Float,
-        b: Float,
-        heightLift: Float,
-        alphaSoft: Boolean,
-    ) {
-        val cosA = cos(angleRad)
-        val sinA = sin(angleRad)
-        val halfSpanPx = ((max(lenNorm, widNorm) * 1.15f) * size).toInt().coerceAtLeast(3)
-        val cxPx = (cxNorm * size).toInt()
-        val cyPx = (cyNorm * size).toInt()
+    /**
+     * Paints the inner cloud core texture in calibrated natural earthy olive-moss tones
+     * (never neon chartreuse!) so shadowed crevices and underside pockets stay deep organic moss.
+     */
+    private fun paintHandPaintedCanopyCoreTextures(size: Int): Triple<ByteArray, ByteArray, ByteArray> {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val s = size.toFloat()
 
-        for (dy in -halfSpanPx..halfSpanPx) {
-            val py = ((cyPx + dy) % size + size) % size
-            val vy = dy.toFloat() / size.toFloat()
-            for (dx in -halfSpanPx..halfSpanPx) {
-                val px = ((cxPx + dx) % size + size) % size
-                val vx = dx.toFloat() / size.toFloat()
+        canvas.drawColor(Color.rgb(54, 68, 24))
 
-                val u = (vx * cosA + vy * sinA) / lenNorm
-                val v = (-vx * sinA + vy * cosA) / widNorm
-                // Tapered pointed leaf almond silhouette
-                val taper = (1f - u * u * 0.55f).coerceAtLeast(0.12f)
-                val distSq = u * u + (v / taper) * (v / taper)
-                if (distSq <= 1.0f) {
-                    val idx = py * size + px
-                    val p4 = idx * 4
-                    // Subtle painted midrib & brighter tip gradient along u
-                    val tipHighlight = ((u + 1f) * 0.5f).coerceIn(0f, 1f)
-                    val edgeDark = if (distSq > 0.72f) 0.84f else 1.0f
-                    val boost = (0.86f + tipHighlight * 0.24f) * edgeDark
-                    val blend = if (alphaSoft) (1f - distSq).coerceIn(0.35f, 1f) else 1f
-                    val nr = (r * boost * 255f).coerceIn(0f, 255f)
-                    val ng = (g * boost * 255f).coerceIn(0f, 255f)
-                    val nb = (b * boost * 255f).coerceIn(0f, 255f)
+        val leafPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-                    alb[p4] = lerp((alb[p4].toInt() and 0xFF).toFloat(), nr, blend).toInt().toByte()
-                    alb[p4 + 1] = lerp((alb[p4 + 1].toInt() and 0xFF).toFloat(), ng, blend).toInt().toByte()
-                    alb[p4 + 2] = lerp((alb[p4 + 2].toInt() and 0xFF).toFloat(), nb, blend).toInt().toByte()
-                    hBuf[idx] = max(hBuf[idx], heightLift * (1f - distSq * 0.35f))
+        val totalLeaves = 420
+        for (i in 0 until totalLeaves) {
+            val h0 = hash2(i * 7 + 1, 23)
+            val h1 = hash2(i * 11 + 5, 41)
+            val h2 = hash2(i * 13 + 7, 67)
+            val h3 = hash2(i * 19 + 9, 89)
+
+            val cx = h0 * s
+            val cy = h1 * s
+            val angleDeg = (h2 - 0.5f) * 165f - 90f
+            val leafLen = lerp(0.090f, 0.142f, h3) * s
+            val leafWid = leafLen * 0.72f
+            val skew = (hash2(i * 29 + 3, 59) - 0.5f) * 0.22f
+
+            val depthFrac = i.toFloat() / totalLeaves.toFloat()
+            val tone = (depthFrac * 0.78f + h3 * 0.22f).coerceIn(0f, 1f)
+
+            val baseCol = Color.rgb(
+                lerp(56f, 84f, tone).toInt(),
+                lerp(72f, 98f, tone).toInt(),
+                lerp(24f, 36f, tone).toInt(),
+            )
+            val tipCol = Color.rgb(
+                lerp(88f, 128f, tone).toInt(),
+                lerp(104f, 138f, tone).toInt(),
+                lerp(36f, 54f, tone).toInt(),
+            )
+
+            val leafPath = buildSoftPainterlyOakLeafPath(leafLen, leafWid, skew)
+            leafPaint.shader = LinearGradient(
+                0f, leafLen * 0.42f, -leafWid * 0.18f, -leafLen * 0.50f,
+                baseCol, tipCol, Shader.TileMode.CLAMP,
+            )
+            shadowPaint.color = Color.argb(96, 36, 46, 16)
+
+            for (ox in -1..1) {
+                for (oy in -1..1) {
+                    canvas.save()
+                    canvas.translate(cx + ox * s, cy + oy * s)
+                    canvas.rotate(angleDeg)
+                    canvas.save()
+                    canvas.translate(0f, leafLen * 0.08f)
+                    canvas.drawPath(leafPath, shadowPaint)
+                    canvas.restore()
+                    canvas.drawPath(leafPath, leafPaint)
+                    canvas.restore()
                 }
             }
         }
+
+        val maps = bitmapToRgbaAndBuildMaps(bmp, size, normalStrength = 1.35f, minRough = 216, maxRough = 246)
+        bmp.recycle()
+        return maps
     }
 
-    private fun paintLeafSprayPetal(
-        alb: ByteArray,
-        alphaMask: FloatArray,
-        hBuf: FloatArray,
-        size: Int,
-        cxNorm: Float,
-        cyNorm: Float,
-        angleRad: Float,
-        lenNorm: Float,
-        widNorm: Float,
-        r: Float,
-        g: Float,
-        b: Float,
-    ) {
-        val cosA = cos(angleRad)
-        val sinA = sin(angleRad)
-        val halfSpanPx = ((max(lenNorm, widNorm) * 1.15f) * size).toInt().coerceAtLeast(3)
-        val cxPx = (cxNorm * size).toInt()
-        val cyPx = (cyNorm * size).toInt()
+    /**
+     * Paints a crisp 2x2 atlas of sweeping, expressive oak leaf sprays:
+     * ~26 larger high-contrast broadleaf strokes per bunch (instead of 40 tiny blurry dots!)
+     * so individual oak leaves read clearly like Normal_Tree_3D_Model_0a77c7fb.jpg!
+     */
+    private fun paintHandPaintedLeafBunchAtlasRgba(size: Int): ByteArray {
+        val colorBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val maskBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val cCanvas = Canvas(colorBmp)
+        val mCanvas = Canvas(maskBmp)
+        val halfS = size * 0.5f
 
-        for (dy in -halfSpanPx..halfSpanPx) {
-            val py = cyPx + dy
-            if (py !in 0 until size) continue
-            val vy = dy.toFloat() / size.toFloat()
-            for (dx in -halfSpanPx..halfSpanPx) {
-                val px = cxPx + dx
-                if (px !in 0 until size) continue
-                val vx = dx.toFloat() / size.toFloat()
+        cCanvas.drawColor(Color.rgb(88, 102, 40))
+        mCanvas.drawColor(Color.TRANSPARENT)
 
-                val u = (vx * cosA + vy * sinA) / lenNorm
-                val v = (-vx * sinA + vy * cosA) / widNorm
-                val taper = (1f - abs(u) * 0.65f).coerceAtLeast(0.15f)
-                val distSq = u * u + (v / taper) * (v / taper)
-                if (distSq <= 1.0f) {
-                    val idx = py * size + px
-                    val p4 = idx * 4
-                    val tipGrad = ((u + 1f) * 0.5f).coerceIn(0f, 1f)
-                    val rimAo = if (distSq > 0.78f) 0.88f else 1.0f
-                    val mult = (0.85f + tipGrad * 0.28f) * rimAo
+        val leafPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val coreGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
-                    alb[p4] = (r * mult * 255f).toInt().coerceIn(0, 255).toByte()
-                    alb[p4 + 1] = (g * mult * 255f).toInt().coerceIn(0, 255).toByte()
-                    alb[p4 + 2] = (b * mult * 255f).toInt().coerceIn(0, 255).toByte()
-                    alphaMask[idx] = 1.0f
-                    hBuf[idx] = max(hBuf[idx], 1f - distSq * 0.4f)
+        for (quad in 0 until 4) {
+            val qx = (quad and 1) * halfS
+            val qy = ((quad ushr 1) and 1) * halfS
+            val cxCenter = qx + halfS * 0.50f
+            val cyCenter = qy + halfS * 0.52f
+            val seed = quad * 53 + 19
+
+            val rxBase = if (quad == 1) halfS * 0.25f else halfS * 0.21f
+            val ryBase = if (quad == 2) halfS * 0.23f else halfS * 0.19f
+            coreGlowPaint.shader = RadialGradient(
+                cxCenter, cyCenter, max(rxBase, ryBase),
+                intArrayOf(Color.rgb(102, 116, 46), Color.rgb(66, 80, 30)),
+                floatArrayOf(0.0f, 1.0f),
+                Shader.TileMode.CLAMP,
+            )
+            cCanvas.drawOval(cxCenter - rxBase, cyCenter - ryBase, cxCenter + rxBase, cyCenter + ryBase, coreGlowPaint)
+            mCanvas.drawOval(cxCenter - rxBase * 0.90f, cyCenter - ryBase * 0.90f, cxCenter + rxBase * 0.90f, cyCenter + ryBase * 0.90f, maskPaint)
+
+            val leafCount = 26
+            for (i in 0 until leafCount) {
+                val depthFrac = i.toFloat() / (leafCount - 1).toFloat()
+                val h0 = hash2(i * 11 + seed, 13)
+                val h1 = hash2(i * 17 + seed, 29)
+                val h2 = hash2(i * 23 + seed, 47)
+                val h3 = hash2(i * 31 + seed, 61)
+
+                val ang = i * 2.39996f + seed * 0.37f + (h0 - 0.5f) * 0.24f
+                val radFrac = sqrt(1f - depthFrac * 0.88f) * lerp(0.22f, 0.29f, h1)
+                val xSpread = if (quad == 1) 1.18f else 1.05f
+                val ySpread = if (quad == 2) 1.05f else 0.90f
+                val lx = qx + (0.50f + cos(ang) * radFrac * xSpread) * halfS
+                val ly = qy + (0.53f + sin(ang) * radFrac * ySpread - depthFrac * 0.08f) * halfS
+
+                val outwardDeg = Math.toDegrees(ang.toDouble()).toFloat() + 90f
+                val angleDeg = lerp(outwardDeg, (h3 - 0.5f) * 42f, 0.35f)
+
+                val leafLen = lerp(0.185f, 0.255f, h2) * halfS
+                val leafWid = leafLen * lerp(0.68f, 0.82f, h1)
+                val skew = (h0 - 0.5f) * 0.24f
+
+                val verticalLift = ((0.55f - sin(ang) * 0.5f).coerceIn(0f, 1f))
+                val tone = (depthFrac * 0.65f + verticalLift * 0.25f + h3 * 0.10f).coerceIn(0f, 1f)
+
+                val baseCol = Color.rgb(
+                    lerp(56f, 86f, tone).toInt(),
+                    lerp(72f, 102f, tone).toInt(),
+                    lerp(24f, 38f, tone).toInt(),
+                )
+                val tipCol = Color.rgb(
+                    lerp(96f, 142f, tone).toInt(),
+                    lerp(112f, 152f, tone).toInt(),
+                    lerp(38f, 62f, tone).toInt(),
+                )
+
+                val path = buildSoftPainterlyOakLeafPath(leafLen, leafWid, skew)
+                val tipWashPath = buildSoftPainterlyOakLeafPath(leafLen * 0.56f, leafWid * 0.62f, skew)
+                leafPaint.shader = LinearGradient(
+                    0f, leafLen * 0.44f, -leafWid * 0.14f, -leafLen * 0.50f,
+                    baseCol, tipCol, Shader.TileMode.CLAMP,
+                )
+                shadowPaint.color = Color.argb(92, 36, 46, 16)
+                val tipWashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb((lerp(32f, 80f, tone)).toInt(), 162, 174, 78)
                 }
+
+                cCanvas.save()
+                cCanvas.translate(lx, ly)
+                cCanvas.rotate(angleDeg)
+                cCanvas.save()
+                cCanvas.translate(0f, leafLen * 0.085f)
+                cCanvas.drawPath(path, shadowPaint)
+                cCanvas.restore()
+                cCanvas.drawPath(path, leafPaint)
+                if (depthFrac > 0.48f) {
+                    cCanvas.save()
+                    cCanvas.translate(skew * leafWid * 0.22f, -leafLen * 0.13f)
+                    cCanvas.drawPath(tipWashPath, tipWashPaint)
+                    cCanvas.restore()
+                }
+                cCanvas.restore()
+
+                mCanvas.save()
+                mCanvas.translate(lx, ly)
+                mCanvas.rotate(angleDeg)
+                mCanvas.drawPath(path, maskPaint)
+                mCanvas.restore()
             }
         }
+
+        val count = size * size
+        val rgbPx = IntArray(count)
+        val mskPx = IntArray(count)
+        colorBmp.getPixels(rgbPx, 0, size, 0, 0, size, size)
+        maskBmp.getPixels(mskPx, 0, size, 0, 0, size, size)
+        colorBmp.recycle()
+        maskBmp.recycle()
+
+        val out = ByteArray(count * 4)
+        for (i in 0 until count) {
+            val argb = rgbPx[i]
+            val maskAlpha = (mskPx[i] ushr 24) and 0xFF
+            val p4 = i * 4
+            out[p4] = ((argb ushr 16) and 0xFF).toByte()
+            out[p4 + 1] = ((argb ushr 8) and 0xFF).toByte()
+            out[p4 + 2] = (argb and 0xFF).toByte()
+            out[p4 + 3] = (if (maskAlpha >= 85) 255 else 0).toByte()
+        }
+        return out
+    }
+
+    /**
+     * Softly rounded-tipped broadleaf oak gouache stroke (plush & organic, NOT spiky triangles!).
+     */
+    private fun buildSoftPainterlyOakLeafPath(len: Float, wid: Float, curveSkew: Float): Path = Path().apply {
+        val halfH = len * 0.50f
+        val halfW = wid * 0.55f
+        val tipX = curveSkew * halfW
+        moveTo(0f, halfH)
+        cubicTo(
+            -halfW * 1.12f + tipX * 0.25f, halfH * 0.24f,
+            -halfW * 0.96f + tipX * 0.72f, -halfH * 0.76f,
+            tipX, -halfH,
+        )
+        cubicTo(
+            halfW * 0.98f + tipX * 0.72f, -halfH * 0.76f,
+            halfW * 1.12f + tipX * 0.25f, halfH * 0.24f,
+            0f, halfH,
+        )
+        close()
+    }
+
+    private fun bitmapToRgbaAndBuildMaps(
+        bmp: Bitmap,
+        size: Int,
+        normalStrength: Float,
+        minRough: Int,
+        maxRough: Int,
+    ): Triple<ByteArray, ByteArray, ByteArray> {
+        val count = size * size
+        val px = IntArray(count)
+        bmp.getPixels(px, 0, size, 0, 0, size, size)
+
+        val alb = ByteArray(count * 4)
+        val nrm = ByteArray(count * 4)
+        val mr = ByteArray(count * 4)
+        val luma = FloatArray(count)
+
+        for (i in 0 until count) {
+            val argb = px[i]
+            val r = (argb ushr 16) and 0xFF
+            val g = (argb ushr 8) and 0xFF
+            val b = argb and 0xFF
+            val p4 = i * 4
+            alb[p4] = r.toByte()
+            alb[p4 + 1] = g.toByte()
+            alb[p4 + 2] = b.toByte()
+            alb[p4 + 3] = 255.toByte()
+
+            val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+            luma[i] = lum
+            val rough = lerp(maxRough.toFloat(), minRough.toFloat(), lum).toInt().coerceIn(minRough, maxRough)
+            mr[p4] = 0
+            mr[p4 + 1] = rough.toByte()
+            mr[p4 + 2] = 0
+            mr[p4 + 3] = 255.toByte()
+        }
+
+        computeWrappedNormalMap(luma, nrm, size, strength = normalStrength)
+        return Triple(alb, nrm, mr)
     }
 
     private fun computeWrappedNormalMap(heightBuf: FloatArray, outNormalRgba: ByteArray, size: Int, strength: Float) {
@@ -979,13 +1464,13 @@ object ForestTreeGlbBuilder {
 
         val chunks = ArrayList<Pair<ByteArray, Int?>>(25).apply {
             addAll(m0); addAll(m1); addAll(m2)
-            add(Pair(barkAlbedoPng, null))   // bv 18
-            add(Pair(barkNormalPng, null))   // bv 19
-            add(Pair(barkMrPng, null))       // bv 20
-            add(Pair(canopyAlbedoPng, null)) // bv 21
-            add(Pair(canopyNormalPng, null)) // bv 22
-            add(Pair(canopyMrPng, null))     // bv 23
-            add(Pair(leafTuftAlbedoPng, null)) // bv 24
+            add(Pair(barkAlbedoPng, null))
+            add(Pair(barkNormalPng, null))
+            add(Pair(barkMrPng, null))
+            add(Pair(canopyAlbedoPng, null))
+            add(Pair(canopyNormalPng, null))
+            add(Pair(canopyMrPng, null))
+            add(Pair(leafTuftAlbedoPng, null))
         }
 
         var cursor = 0
@@ -1022,7 +1507,7 @@ object ForestTreeGlbBuilder {
                         JSONObject()
                             .put("magFilter", 9729)
                             .put("minFilter", 9987)
-                            .put("wrapS", 33071) // CLAMP_TO_EDGE for cutout tufts
+                            .put("wrapS", 33071)
                             .put("wrapT", 33071),
                     ),
             )
@@ -1078,21 +1563,21 @@ object ForestTreeGlbBuilder {
                                     put("metallicRoughnessTexture", JSONObject().put("index", 5))
                                 },
                             )
-                            put("normalTexture", JSONObject().put("index", 4).put("scale", 0.45))
+                            put("normalTexture", JSONObject().put("index", 4).put("scale", 0.40))
                         },
                     )
                     .put(
                         JSONObject().apply {
                             put("name", "TreeLeafTuftMat")
                             put("alphaMode", "MASK")
-                            put("alphaCutoff", 0.45)
+                            put("alphaCutoff", 0.36)
                             put("doubleSided", true)
                             put(
                                 "pbrMetallicRoughness",
                                 JSONObject().apply {
                                     put("baseColorTexture", JSONObject().put("index", 6))
                                     put("metallicFactor", 0.0)
-                                    put("roughnessFactor", 0.92)
+                                    put("roughnessFactor", 0.90)
                                 },
                             )
                         },
@@ -1122,7 +1607,6 @@ object ForestTreeGlbBuilder {
             )
         }
 
-        // CRITICAL: keep literal "image/png" (never escaped "image\/png") for gltfio StbProvider
         val jsonBytes = json.toString().replace("\\/", "/").toByteArray(Charsets.UTF_8)
         val jsonPadded = pad4(jsonBytes.size)
         val totalLen = 12 + 8 + jsonPadded + 8 + binPadded
@@ -1239,10 +1723,7 @@ object ForestTreeGlbBuilder {
             )
             put("buffers", JSONArray().put(JSONObject().put("byteLength", binPadded)))
             put("bufferViews", bvArray)
-            put(
-                "accessors",
-                JSONArray().apply { putMeshAccessors(this, mesh, baseIdx = 0) },
-            )
+            put("accessors", JSONArray().apply { putMeshAccessors(this, mesh, baseIdx = 0) })
         }
 
         val jsonBytes = json.toString().replace("\\/", "/").toByteArray(Charsets.UTF_8)
@@ -1336,13 +1817,6 @@ object ForestTreeGlbBuilder {
         }
     }
 
-    private fun wrapAngleDiff(raw: Float): Float {
-        var d = raw % (2f * PI.toFloat())
-        if (d > PI.toFloat()) d -= 2f * PI.toFloat()
-        if (d < -PI.toFloat()) d += 2f * PI.toFloat()
-        return d
-    }
-
     private fun bv(buffer: Int, byteOffset: Int, byteLength: Int, target: Int?): JSONObject =
         JSONObject().apply {
             put("buffer", buffer)
@@ -1376,44 +1850,18 @@ object ForestTreeGlbBuilder {
 
     private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
+    private fun wrapAngle(a: Float): Float {
+        var r = a
+        val twoPi = 2f * PI.toFloat()
+        while (r > PI.toFloat()) r -= twoPi
+        while (r < -PI.toFloat()) r += twoPi
+        return r
+    }
+
     private fun hash2(ix: Int, iy: Int): Float {
         var n = ix * 374761393 + iy * 668265263
         n = (n xor (n ushr 13)) * 1274126177
         n = n xor (n ushr 16)
         return ((n and 0x7fffffff).toFloat() / 0x7fffffff.toFloat())
-    }
-
-    private fun periodicValueNoise(x: Float, y: Float, period: Int): Float {
-        val ix0 = floor(x).toInt()
-        val iy0 = floor(y).toInt()
-        val fx = x - ix0
-        val fy = y - iy0
-        val ux = fx * fx * (3f - 2f * fx)
-        val uy = fy * fy * (3f - 2f * fy)
-
-        val x0 = ((ix0 % period) + period) % period
-        val y0 = ((iy0 % period) + period) % period
-        val x1 = (x0 + 1) % period
-        val y1 = (y0 + 1) % period
-
-        val a = hash2(x0, y0)
-        val b = hash2(x1, y0)
-        val c = hash2(x0, y1)
-        val d = hash2(x1, y1)
-        return lerp(lerp(a, b, ux), lerp(c, d, ux), uy)
-    }
-
-    private fun periodicFbm(fx: Float, fy: Float, baseFreq: Int, octaves: Int): Float {
-        var sum = 0f
-        var amp = 0.5f
-        var norm = 0f
-        var freq = baseFreq
-        for (i in 0 until octaves) {
-            sum += amp * periodicValueNoise(fx * freq, fy * freq, freq)
-            norm += amp
-            amp *= 0.5f
-            freq *= 2
-        }
-        return if (norm > 0f) sum / norm else 0f
     }
 }

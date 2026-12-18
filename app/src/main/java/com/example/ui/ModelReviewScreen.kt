@@ -128,8 +128,8 @@ enum class ReviewModelKind(
     FOREST_OAK_TREE(
         titleFa = "درخت جنگلی دست‌کش",
         specFa = "سبک نقاشی با دست · ارتفاع ۴.۸ متر",
-        focusHeightMeters = 2.20f,
-        defaultDistance = 8.4f,
+        focusHeightMeters = 2.22f,
+        defaultDistance = 9.8f,
     ),
 }
 
@@ -175,7 +175,7 @@ private object ReviewGlbCache {
                 tBytes = cachedTreeBytes
                 dBytes = cachedTurntableBytes
                 if (tBytes == null) {
-                    val buf = ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 256)
+                    val buf = ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 640)
                     tBytes = ByteArray(buf.remaining()).also { buf.get(it) }
                     cachedTreeBytes = tBytes
                 }
@@ -712,7 +712,7 @@ private class ModelReviewFilamentHost(
     private var inModel = ReviewModelKind.FOREST_OAK_TREE
     private var inYawDeg = 38f
     private var inPitchDeg = 18f
-    private var inDist = 8.4f
+    private var inDist = 9.8f
     private var inSpin = true
     private var inHour = 10.25f
     private var perfCb: (ScenePerfStats) -> Unit = {}
