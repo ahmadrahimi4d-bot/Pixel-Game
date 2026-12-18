@@ -16,44 +16,31 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Pure analytical terrain heightfield for the empty forest clearing base stage.
- * Keeps the central playable clearing level (~±7.5m) while rolling into gentle mossy berms outward.
+ * Pure analytical ground heightfield for the empty forest base stage.
+ * Strictly flat (y = 0f everywhere) like classic isometric survival maps so buildings,
+ * props, characters, and shadows sit flush without floating or clipping.
  */
 object ForestTerrainField {
     const val WORLD_HALF_EXTENT = 38f
 
-    fun heightAt(x: Float, z: Float): Float {
-        val r = hypot(x, z)
-        // Smooth radial ramp: playable flat central clearing (r <= 4.2m), gentle rolling forest hills outward
-        val t = ((r - 4.2f) / 11.5f).coerceIn(0f, 1f)
-        val clearingFade = t * t * (3f - 2f * t)
+    @Suppress("UNUSED_PARAMETER")
+    fun heightAt(x: Float, z: Float): Float = 0f
 
-        val micro = (sin(x * 0.45f + 0.5f) * cos(z * 0.41f - 0.3f)) * 0.028f
-        val macro1 = sin(x * 0.16f + 0.3f) * cos(z * 0.14f - 0.5f) * 0.78f
-        val macro2 = cos((x * 0.10f - z * 0.11f) + 1.1f) * 0.48f
-        // Subtle dry creek hollow along East-South flank for organic landform contrast
-        val creekDist = kotlin.math.abs((x - 7.5f) * 0.72f + (z - 3.5f) * 0.69f)
-        val creekDip = -0.36f * exp(-(creekDist * creekDist) / (3.2f * 3.2f)) * clearingFade
-        val outerRise = ((r - 20f).coerceAtLeast(0f) / 16f).let { u -> u * u * 1.45f }
-
-        return micro * (0.35f + 0.65f * clearingFade) + (macro1 + macro2) * clearingFade + creekDip + outerRise
-    }
-
-    /** Natural compacted frontier campsite patch (~3.15m) and two winding forest footpaths. */
+    /** Natural compacted campsite patch (~2.25m) and two winding forest footpaths. */
     fun pathFactorAt(x: Float, z: Float, organicJitter: Float = 0f): Float {
-        val dCenter = hypot(x, z) + organicJitter * 0.75f
-        val clearing = exp(-(dCenter * dCenter) / (3.15f * 3.15f))
+        val dCenter = hypot(x, z) + organicJitter * 0.65f
+        val clearing = exp(-(dCenter * dCenter) / (2.25f * 2.25f))
 
         // Winding main forest trail (SW <-> NE)
         val trailCurveZ = sin(x * 0.18f + 0.25f) * 2.3f + cos(x * 0.08f) * 0.75f
-        val dTrail1 = kotlin.math.abs(z - trailCurveZ) + organicJitter * 0.42f
-        val trail1 = exp(-(dTrail1 * dTrail1) / (1.18f * 1.18f)) * exp(-(dCenter * dCenter) / (28f * 28f))
+        val dTrail1 = kotlin.math.abs(z - trailCurveZ) + organicJitter * 0.35f
+        val trail1 = exp(-(dTrail1 * dTrail1) / (0.86f * 0.86f)) * exp(-(dCenter * dCenter) / (28f * 28f))
 
         // Secondary trail branching NW <-> SE
         val trailCurveX = sin(z * 0.20f + 0.6f) * 1.9f
-        val dTrail2 = kotlin.math.abs(x - trailCurveX) + organicJitter * 0.42f
+        val dTrail2 = kotlin.math.abs(x - trailCurveX) + organicJitter * 0.35f
         val trail2 = if (z < 6.5f) {
-            exp(-(dTrail2 * dTrail2) / (1.05f * 1.05f)) * exp(-(dCenter * dCenter) / (24f * 24f))
+            exp(-(dTrail2 * dTrail2) / (0.78f * 0.78f)) * exp(-(dCenter * dCenter) / (24f * 24f))
         } else 0f
 
         return max(clearing, max(trail1 * 0.92f, trail2 * 0.84f)).coerceIn(0f, 1f)
@@ -84,7 +71,7 @@ object ForestTerrainGlbBuilder {
         val indexCount = res * res * 6
         val half = ForestTerrainField.WORLD_HALF_EXTENT
         val worldSpan = half * 2f
-        val uvScale = 18.0f // ~4.2m per 512x512 tile -> ~0.82cm texel sharpness
+        val uvScale = 26.0f // ~2.92m per 512x512 tile -> crisp ~0.57cm texels on flat ground
 
         val positions = FloatArray(vertCount * 3)
         val normals = FloatArray(vertCount * 3)
@@ -100,7 +87,6 @@ object ForestTerrainGlbBuilder {
         var maxY = Float.NEGATIVE_INFINITY
         var maxZ = Float.NEGATIVE_INFINITY
 
-        val eps = 0.25f
         var vIdx = 0
         for (gz in 0..res) {
             val fz = gz.toFloat() / res.toFloat()
@@ -122,31 +108,15 @@ object ForestTerrainGlbBuilder {
                 if (wy > maxY) maxY = wy
                 if (wz > maxZ) maxZ = wz
 
-                // Analytical finite-difference normal
-                val hL = ForestTerrainField.heightAt(wx - eps, wz)
-                val hR = ForestTerrainField.heightAt(wx + eps, wz)
-                val hD = ForestTerrainField.heightAt(wx, wz - eps)
-                val hU = ForestTerrainField.heightAt(wx, wz + eps)
-                var nx = hL - hR
-                var ny = 2f * eps
-                var nz = hD - hU
-                val nLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-5f)
-                nx /= nLen; ny /= nLen; nz /= nLen
-                normals[p3] = nx
-                normals[p3 + 1] = ny
-                normals[p3 + 2] = nz
+                // Flat ground plane upward normal (+Y) and tangent (+X)
+                normals[p3] = 0f
+                normals[p3 + 1] = 1f
+                normals[p3 + 2] = 0f
 
-                // Tangent aligned with +X, Gram-Schmidt orthogonalized against normal
-                val dotTN = nx
-                var tx = 1f - dotTN * nx
-                var ty = -dotTN * ny
-                var tz = -dotTN * nz
-                val tLen = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-5f)
-                tx /= tLen; ty /= tLen; tz /= tLen
                 val t4 = vIdx * 4
-                tangents[t4] = tx
-                tangents[t4 + 1] = ty
-                tangents[t4 + 2] = tz
+                tangents[t4] = 1f
+                tangents[t4 + 1] = 0f
+                tangents[t4 + 2] = 0f
                 tangents[t4 + 3] = 1f
 
                 val u2 = vIdx * 2

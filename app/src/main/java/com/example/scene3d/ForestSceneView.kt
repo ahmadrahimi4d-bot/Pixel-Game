@@ -523,13 +523,13 @@ private class ForestSceneHost(
         val yAlpha = if (dt <= 0f) 1f else 1f - exp(-dt * 8f)
         targetY += (groundH - targetY) * yAlpha
 
-        // Elevated 3/4 isometric framing (~47 deg pitch, 45 deg azimuth, 38 deg FOV)
+        // Elevated 3/4 isometric framing (~42 deg pitch, 45 deg azimuth, crisp 34 deg FOV)
         val lookY = targetY + 0.30f
-        val eyeX = targetX + 10.6f
-        val eyeY = lookY + 11.4f
-        val eyeZ = targetZ + 10.6f
+        val eyeX = targetX + 10.0f
+        val eyeY = lookY + 12.7f
+        val eyeZ = targetZ + 10.0f
 
-        camera.setProjection(38.0, viewAspect.toDouble(), 0.8, 140.0, Camera.Fov.VERTICAL)
+        camera.setProjection(34.0, viewAspect.toDouble(), 0.8, 140.0, Camera.Fov.VERTICAL)
         camera.lookAt(
             eyeX.toDouble(), eyeY.toDouble(), eyeZ.toDouble(),
             targetX.toDouble(), lookY.toDouble(), targetZ.toDouble(),
@@ -537,7 +537,7 @@ private class ForestSceneHost(
         )
         FilamentMath.computeViewProjection(
             mVp, mProj, mView,
-            fovYDeg = 38f,
+            fovYDeg = 34f,
             aspect = viewAspect,
             near = 0.8f,
             far = 140f,

@@ -681,8 +681,10 @@ class ExampleRobolectricTest {
     assertTrue("Day light must be brighter than night", day.keyLightIntensity > night.keyLightIntensity)
     assertEquals("۲۳:۰۰", com.example.scene3d.RealTimeDayNightCycle.formatPersianClock(23.0f))
 
-    // Terrain center stays nearly flat for future base/landmarks
-    assertEquals(0f, com.example.scene3d.ForestTerrainField.heightAt(0f, 0f), 0.10f)
+    // Terrain is strictly flat everywhere for flush base building and clean isometric sightlines
+    assertEquals(0f, com.example.scene3d.ForestTerrainField.heightAt(0f, 0f), 0.0001f)
+    assertEquals(0f, com.example.scene3d.ForestTerrainField.heightAt(18f, -22f), 0.0001f)
+    assertEquals(0f, com.example.scene3d.ForestTerrainField.heightAt(-35f, 30f), 0.0001f)
 
     val glb = com.example.scene3d.ForestTerrainGlbBuilder.buildTerrainGlb(gridResolution = 48, textureSize = 128)
     assertTrue(glb.remaining() > 10_000)
