@@ -513,6 +513,7 @@ fun GameHudScreen(
                     onClose = { activeSubPage = GameFullScreenPage.NONE },
                     initialShopSubTab = activeShopSubTab,
                 )
+                GameFullScreenPage.MODEL_REVIEW,
                 GameFullScreenPage.NONE -> Unit
             }
         }

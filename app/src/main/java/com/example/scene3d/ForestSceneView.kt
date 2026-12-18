@@ -80,6 +80,7 @@ private object ForestFilamentBoot {
 
 private data class ForestPreparedAssets(
     val terrainGlb: ByteBuffer,
+    val treeGlb: ByteBuffer,
     val moteGlb: ByteBuffer,
 )
 
@@ -88,19 +89,29 @@ private object ForestGlbCache {
     private var cachedTerrainBytes: ByteArray? = null
 
     @Volatile
+    private var cachedTreeBytes: ByteArray? = null
+
+    @Volatile
     private var cachedMoteBytes: ByteArray? = null
 
     fun getOrBuild(): ForestPreparedAssets {
         var tBytes = cachedTerrainBytes
+        var pBytes = cachedTreeBytes
         var mBytes = cachedMoteBytes
-        if (tBytes == null || mBytes == null) {
+        if (tBytes == null || pBytes == null || mBytes == null) {
             synchronized(this) {
                 tBytes = cachedTerrainBytes
+                pBytes = cachedTreeBytes
                 mBytes = cachedMoteBytes
                 if (tBytes == null) {
-                    val buf = ForestTerrainGlbBuilder.buildTerrainGlb(gridResolution = 112, textureSize = 512)
+                    val buf = ForestTerrainGlbBuilder.buildTerrainGlb(gridResolution = 96, textureSize = 512)
                     tBytes = ByteArray(buf.remaining()).also { buf.get(it) }
                     cachedTerrainBytes = tBytes
+                }
+                if (pBytes == null) {
+                    val buf = ForestTreeGlbBuilder.buildPineTreeGlb(textureSize = 256)
+                    pBytes = ByteArray(buf.remaining()).also { buf.get(it) }
+                    cachedTreeBytes = pBytes
                 }
                 if (mBytes == null) {
                     val buf = ForestTerrainGlbBuilder.buildMoteGlb()
@@ -111,6 +122,7 @@ private object ForestGlbCache {
         }
         return ForestPreparedAssets(
             terrainGlb = toDirectBuffer(tBytes!!),
+            treeGlb = toDirectBuffer(pBytes!!),
             moteGlb = toDirectBuffer(mBytes!!),
         )
     }
@@ -178,6 +190,7 @@ fun ForestSceneView(
             ForestSceneHost(
                 appContext = context.applicationContext,
                 terrainGlb = readyAssets.terrainGlb,
+                treeGlb = readyAssets.treeGlb,
                 moteGlb = readyAssets.moteGlb,
             )
         }.onFailure { err ->
@@ -250,6 +263,7 @@ fun ForestSceneView(
 private class ForestSceneHost(
     private val appContext: Context,
     terrainGlb: ByteBuffer,
+    treeGlb: ByteBuffer,
     moteGlb: ByteBuffer,
 ) {
     private val engine: Engine = Engine.create()
@@ -382,7 +396,7 @@ private class ForestSceneHost(
                     ScenePerfStats(
                         fps = fps,
                         frameTimeMs = ms,
-                        modelInstances = 1 + moteRoots.size,
+                        modelInstances = 2 + moteRoots.size,
                     )
                 )
                 perfFrames = 0
@@ -395,6 +409,7 @@ private class ForestSceneHost(
         configureView()
         setupSunLight()
         loadTerrain(terrainGlb)
+        loadReferencePineTree(treeGlb)
         loadMotes(moteGlb)
         stepAtmosphere(forceCubemap = true)
         stepCamera(0f)
@@ -455,6 +470,37 @@ private class ForestSceneHost(
                 rm.setCastShadows(ri, false)
                 rm.setReceiveShadows(ri, true)
             }
+        }
+        scene.addEntities(entities)
+        sceneAssetEntities.add(entities)
+        loadedAssets.add(asset)
+    }
+
+    private fun loadReferencePineTree(treeGlb: ByteBuffer) {
+        val treeBuf = treeGlb.duplicate().apply { rewind() }
+        val asset = assetLoader.createAsset(treeBuf) ?: return
+        resourceLoader.loadResources(asset)
+        asset.releaseSourceData()
+
+        val entities = asset.entities
+        val rm = engine.renderableManager
+        for (entity in entities) {
+            val ri = rm.getInstance(entity)
+            if (ri != 0) {
+                rm.setCastShadows(ri, true)
+                rm.setReceiveShadows(ri, true)
+            }
+        }
+        val ti = engine.transformManager.getInstance(asset.root)
+        if (ti != 0) {
+            FilamentMath.setTrsRadians(
+                mWork,
+                tx = -2.2f,
+                ty = 0f,
+                tz = -2.4f,
+                ryRad = 0.45f,
+            )
+            engine.transformManager.setTransform(ti, mWork)
         }
         scene.addEntities(entities)
         sceneAssetEntities.add(entities)

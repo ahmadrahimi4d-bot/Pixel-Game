@@ -14,6 +14,12 @@
     <string name="menu_local_save_active">ذخیره‌ی محلی فعال</string>
     <string name="menu_version_myket">نسخه‌ی ۱.۰ · مایکت</string>
     <string name="menu_cd_pixel_character">کاراکتر پیکسل</string>
+    <string name="menu_model_review">بازبینی مدل‌های سه‌بعدی</string>
+    <string name="model_review_spin_on">چرخش خودکار: روشن</string>
+    <string name="model_review_spin_off">چرخش خودکار: خاموش</string>
+    <string name="model_review_iso_preset">نمای ۴۲° بازی</string>
+    <string name="model_review_hero_preset">نمای تمام‌قد</string>
+    <string name="model_review_drag_hint">کشیدن انگشت: چرخش ۳۶۰° · نیشگون: زوم</string>
     <string name="hud_cd_settings">تنظیمات</string>
     <string name="hud_cd_vip">نشان کاربر ویژه</string>
     <string name="hud_cd_radar">نقشه راداری</string>

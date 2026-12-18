@@ -161,6 +161,42 @@ fun MainMenuScreen(
                     )
                 }
 
+                // Top-Right: Dedicated 3D Model Review Stage shortcut
+                MenuChamferedButton(
+                    height = 48.dp,
+                    chamfer = 6.dp * uiScale,
+                    fillBrush = Brush.verticalGradient(
+                        colors = listOf(Color(0xE0131C26), Color(0xEC0B1016)),
+                    ),
+                    outerBorderColor = CyanEnergy.copy(alpha = 0.78f),
+                    innerBorderColor = HudIvory.copy(alpha = 0.16f),
+                    onClick = { activeSubPage = GameFullScreenPage.MODEL_REVIEW },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .testTag("menu_model_review_button"),
+                ) {
+                    Canvas(modifier = Modifier.size(10.dp * uiScale)) {
+                        val r = size.minDimension * 0.45f
+                        val c = center
+                        val diamond = Path().apply {
+                            moveTo(c.x, c.y - r)
+                            lineTo(c.x + r, c.y)
+                            lineTo(c.x, c.y + r)
+                            lineTo(c.x - r, c.y)
+                            close()
+                        }
+                        drawPath(path = diamond, color = CyanBright)
+                    }
+                    Spacer(modifier = Modifier.width(7.dp * uiScale))
+                    HudCleanText(
+                        text = stringResource(R.string.menu_model_review),
+                        fontSize = (10.2f * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HudIvory,
+                        layoutDirection = LayoutDirection.Rtl,
+                    )
+                }
+
                 // Bottom-Left: Pixel Hero + Orbital Pedestal + Explorer Status Card
                 Column(
                     modifier = Modifier.align(Alignment.BottomStart),
@@ -213,6 +249,10 @@ fun MainMenuScreen(
                     onUpdateSettings = onUpdateSettings,
                     onReplayPrologue = onReplayPrologue,
                     onSignOut = onSignOut,
+                    onClose = { activeSubPage = GameFullScreenPage.NONE },
+                )
+                GameFullScreenPage.MODEL_REVIEW -> ModelReviewScreen(
+                    initialTimeOverrideHours = settings.timeOfDayOverrideHours,
                     onClose = { activeSubPage = GameFullScreenPage.NONE },
                 )
                 GameFullScreenPage.CHARACTER_BACKPACK_HUB,

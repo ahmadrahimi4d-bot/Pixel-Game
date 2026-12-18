@@ -775,4 +775,60 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
     assertEquals(null, vm.uiSettings.value.timeOfDayOverrideHours)
   }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
+  fun `pine tree glb builds cleanly with literal image_png and main menu opens model review screen`() {
+    val treeGlb = com.example.scene3d.ForestTreeGlbBuilder.buildPineTreeGlb(textureSize = 128)
+    assertTrue(treeGlb.remaining() > 12_000)
+    assertEquals(0x46546C67, treeGlb.getInt(0))
+    assertEquals(2, treeGlb.getInt(4))
+    assertEquals(treeGlb.remaining(), treeGlb.getInt(8))
+
+    val jsonLen = treeGlb.getInt(12)
+    val jsonBytes = ByteArray(jsonLen)
+    treeGlb.duplicate().apply { position(20); get(jsonBytes) }
+    val jsonText = String(jsonBytes, Charsets.UTF_8)
+    assertTrue(jsonText.contains("PineBarkMat"))
+    assertTrue(jsonText.contains("PineNeedlesMat"))
+    assertTrue(jsonText.contains("\"image/png\""))
+    assertTrue(!jsonText.contains("image\\/png"))
+
+    val discGlb = com.example.scene3d.ForestTreeGlbBuilder.buildTurntableDiscGlb(textureSize = 128)
+    assertTrue(discGlb.remaining() > 5_000)
+    assertEquals(0x46546C67, discGlb.getInt(0))
+    assertEquals(discGlb.remaining(), discGlb.getInt(8))
+
+    val profile = PlayerProfileDoc(
+      id = GameRepository.LOCAL_USER_ID,
+      userId = GameRepository.LOCAL_USER_ID,
+      displayName = "پیکسل",
+      level = 1L,
+      repairedPortals = listOf("FOREST"),
+    )
+
+    composeRule.setContent {
+      PixelGameTheme {
+        MainMenuScreen(
+          profile = profile,
+          settings = GameUiSettings(),
+          onContinueExploration = {},
+          onUpdateSettings = {},
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("menu_model_review_button").assertIsDisplayed().performClick()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("model_review_screen").assertIsDisplayed()
+    composeRule.onNodeWithTag("model_review_title").assertTextEquals("کاج کهن‌سال جنگل")
+    composeRule.onNodeWithTag("model_review_spin_toggle").assertIsDisplayed()
+    composeRule.onNodeWithTag("model_review_iso_button").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("model_review_close_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("model_review_screen").assertDoesNotExist()
+  }
 }
