@@ -19,7 +19,10 @@
     <string name="model_review_spin_off">چرخش خودکار: خاموش</string>
     <string name="model_review_iso_preset">نمای ۴۲° بازی</string>
     <string name="model_review_hero_preset">نمای تمام‌قد</string>
-    <string name="model_review_drag_hint">کشیدن انگشت: چرخش ۳۶۰° · نیشگون: زوم</string>
+    <string name="model_review_drag_hint">کشیدن: چرخش ۳۶۰° · نیشگون: زوم</string>
+    <string name="model_review_light_label">نور شبانه‌روز</string>
+    <string name="model_review_cd_hide_ui">پنهان کردن تمام دکمه‌ها</string>
+    <string name="model_review_cd_show_ui">نمایش دکمه‌ها</string>
     <string name="hud_cd_settings">تنظیمات</string>
     <string name="hud_cd_vip">نشان کاربر ویژه</string>
     <string name="hud_cd_radar">نقشه راداری</string>

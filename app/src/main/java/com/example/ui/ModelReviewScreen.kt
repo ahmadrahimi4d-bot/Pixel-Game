@@ -7,21 +7,32 @@ import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.ripple
@@ -37,14 +48,21 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -107,11 +125,11 @@ enum class ReviewModelKind(
     val focusHeightMeters: Float,
     val defaultDistance: Float,
 ) {
-    ANCIENT_PINE(
-        titleFa = "کاج کهن‌سال جنگل",
-        specFa = "ارتفاع ۵.۴ متر · پوست و شاخ‌وبرگ PBR",
-        focusHeightMeters = 2.45f,
-        defaultDistance = 8.8f,
+    FOREST_OAK_TREE(
+        titleFa = "درخت جنگلی دست‌کش",
+        specFa = "سبک نقاشی با دست · ارتفاع ۴.۸ متر",
+        focusHeightMeters = 2.20f,
+        defaultDistance = 8.4f,
     ),
 }
 
@@ -138,28 +156,28 @@ private object ReviewFilamentBoot {
 }
 
 private data class ReviewPreparedBuffers(
-    val pineTreeGlb: ByteBuffer,
+    val treeGlb: ByteBuffer,
     val turntableGlb: ByteBuffer,
 )
 
 private object ReviewGlbCache {
     @Volatile
-    private var cachedPineBytes: ByteArray? = null
+    private var cachedTreeBytes: ByteArray? = null
 
     @Volatile
     private var cachedTurntableBytes: ByteArray? = null
 
     fun getOrBuild(): ReviewPreparedBuffers {
-        var pBytes = cachedPineBytes
+        var tBytes = cachedTreeBytes
         var dBytes = cachedTurntableBytes
-        if (pBytes == null || dBytes == null) {
+        if (tBytes == null || dBytes == null) {
             synchronized(this) {
-                pBytes = cachedPineBytes
+                tBytes = cachedTreeBytes
                 dBytes = cachedTurntableBytes
-                if (pBytes == null) {
-                    val buf = ForestTreeGlbBuilder.buildPineTreeGlb(textureSize = 256)
-                    pBytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                    cachedPineBytes = pBytes
+                if (tBytes == null) {
+                    val buf = ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 256)
+                    tBytes = ByteArray(buf.remaining()).also { buf.get(it) }
+                    cachedTreeBytes = tBytes
                 }
                 if (dBytes == null) {
                     val buf = ForestTreeGlbBuilder.buildTurntableDiscGlb(radius = 2.65f, textureSize = 256)
@@ -169,7 +187,7 @@ private object ReviewGlbCache {
             }
         }
         return ReviewPreparedBuffers(
-            pineTreeGlb = toDirectBuffer(pBytes!!),
+            treeGlb = toDirectBuffer(tBytes!!),
             turntableGlb = toDirectBuffer(dBytes!!),
         )
     }
@@ -183,8 +201,9 @@ private object ReviewGlbCache {
 
 /**
  * Dedicated 3D Model Inspection Stage launched from the Main Menu.
- * Supports 360-degree touch orbit, vertical pitch (-8 deg .. +75 deg), pinch zoom,
- * auto-turntable spin, 42-deg in-game camera preset, and live 24h lighting preview.
+ * - Vertical compact editor panel anchored on the LEFT edge (never overlaps bottom/root of model)
+ * - Top-right Eye button hides ALL controls & panels cleanly for 100% unobstructed viewing
+ * - Supports 360-deg orbit, vertical pitch (-8 deg .. +75 deg), pinch zoom, auto-spin, and 24h light preview
  */
 @Composable
 fun ModelReviewScreen(
@@ -194,12 +213,13 @@ fun ModelReviewScreen(
 ) {
     BackHandler { onClose() }
 
-    var selectedModel by remember { mutableStateOf(ReviewModelKind.ANCIENT_PINE) }
-    var orbitYawDeg by remember { mutableFloatStateOf(45f) }
-    var orbitPitchDeg by remember { mutableFloatStateOf(20f) }
+    var selectedModel by remember { mutableStateOf(ReviewModelKind.FOREST_OAK_TREE) }
+    var orbitYawDeg by remember { mutableFloatStateOf(38f) }
+    var orbitPitchDeg by remember { mutableFloatStateOf(18f) }
     var orbitDistance by remember { mutableFloatStateOf(selectedModel.defaultDistance) }
     var autoSpin by remember { mutableStateOf(true) }
     var reviewHour by remember { mutableFloatStateOf(initialTimeOverrideHours ?: 10.25f) }
+    var uiHidden by remember { mutableStateOf(false) }
     var perfStats by remember { mutableStateOf(ScenePerfStats()) }
     val lightingState = remember(reviewHour) { RealTimeDayNightCycle.evaluate(reviewHour) }
 
@@ -241,171 +261,211 @@ fun ModelReviewScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
-                    .padding(horizontal = 16.dp * uiScale, vertical = 12.dp * uiScale),
+                    .padding(horizontal = 14.dp * uiScale, vertical = 10.dp * uiScale),
             ) {
-                // Top-Left: Close / Back to Main Menu button (48dp minimum touch target)
-                ReviewActionChip(
-                    label = stringResource(R.string.st_back),
-                    accentColor = CopperBright,
-                    uiScale = uiScale,
-                    onClick = onClose,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .testTag("model_review_close_button"),
-                )
-
-                // Top-Right: Active Model Info + FPS
-                ChamferedHudSurface(
-                    chamfer = 6.dp * uiScale,
-                    fillColor = Color(0xDC0C1116),
-                    recessedGutterColor = null,
-                    outerBorderColor = BorderCopper.copy(alpha = 0.78f),
-                    outerBorderWidth = 0.9.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .testTag("model_review_info_card"),
+                // LEFT: Vertical Compact Inspector Editor Rail (hidden smoothly when Eye toggle is active)
+                AnimatedVisibility(
+                    visible = !uiHidden,
+                    enter = fadeIn() + slideInHorizontally(initialOffsetX = { -it / 2 }),
+                    exit = fadeOut() + slideOutHorizontally(targetOffsetX = { -it / 2 }),
+                    modifier = Modifier.align(Alignment.CenterStart),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp * uiScale, vertical = 7.dp * uiScale),
-                        horizontalAlignment = Alignment.End,
+                    ChamferedHudSurface(
+                        chamfer = 8.dp * uiScale,
+                        fillColor = Color(0xDC0C1116),
+                        recessedGutterColor = Color(0xE8080B0F),
+                        outerBorderColor = BorderCopper.copy(alpha = 0.82f),
+                        outerBorderWidth = 1.dp,
+                        innerPlateBorderColor = Color(0x3AC87A45),
+                        innerPlateBorderWidth = 0.7.dp,
+                        innerInsetDp = 2.dp,
+                        modifier = Modifier
+                            .width(196.dp * uiScale)
+                            .fillMaxHeight()
+                            .testTag("model_review_left_editor"),
                     ) {
-                        HudCleanText(
-                            text = selectedModel.titleFa,
-                            fontSize = (12.2f * uiScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = HudIvory,
-                            layoutDirection = LayoutDirection.Rtl,
-                            modifier = Modifier.testTag("model_review_title"),
-                        )
-                        HudCleanText(
-                            text = "${selectedModel.specFa} · ${toPersianDigits(perfStats.fps)} FPS",
-                            fontSize = (9.2f * uiScale).sp,
-                            fontWeight = FontWeight.Medium,
-                            color = CyanEnergy,
-                            layoutDirection = LayoutDirection.Rtl,
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp * uiScale, vertical = 10.dp * uiScale),
+                            verticalArrangement = Arrangement.spacedBy(8.dp * uiScale),
+                        ) {
+                            // Back to Main Menu button
+                            ReviewVerticalButton(
+                                label = stringResource(R.string.st_back),
+                                accentColor = CopperBright,
+                                uiScale = uiScale,
+                                onClick = onClose,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("model_review_close_button"),
+                            )
+
+                            // Model selector chips
+                            ReviewModelKind.entries.forEach { kind ->
+                                val active = kind == selectedModel
+                                ReviewVerticalButton(
+                                    label = kind.titleFa,
+                                    accentColor = if (active) CyanEnergy else BorderCopper,
+                                    uiScale = uiScale,
+                                    onClick = {
+                                        selectedModel = kind
+                                        orbitDistance = kind.defaultDistance
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("model_review_pick_${kind.name.lowercase()}"),
+                                )
+                            }
+
+                            // Auto-Spin toggle
+                            ReviewVerticalButton(
+                                label = if (autoSpin) {
+                                    stringResource(R.string.model_review_spin_on)
+                                } else {
+                                    stringResource(R.string.model_review_spin_off)
+                                },
+                                accentColor = if (autoSpin) CyanEnergy else BorderCopper,
+                                uiScale = uiScale,
+                                onClick = { autoSpin = !autoSpin },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("model_review_spin_toggle"),
+                            )
+
+                            // Camera framing presets
+                            ReviewVerticalButton(
+                                label = stringResource(R.string.model_review_iso_preset),
+                                accentColor = CopperBright,
+                                uiScale = uiScale,
+                                onClick = {
+                                    orbitYawDeg = 45f
+                                    orbitPitchDeg = 42f
+                                    orbitDistance = 10.8f
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("model_review_iso_button"),
+                            )
+
+                            ReviewVerticalButton(
+                                label = stringResource(R.string.model_review_hero_preset),
+                                accentColor = CyanBright,
+                                uiScale = uiScale,
+                                onClick = {
+                                    orbitYawDeg = 35f
+                                    orbitPitchDeg = 16f
+                                    orbitDistance = selectedModel.defaultDistance
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("model_review_hero_button"),
+                            )
+
+                            Spacer(modifier = Modifier.weight(1f, fill = false))
+
+                            // Lighting hour scrubber stacked cleanly inside vertical left panel
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(2.dp * uiScale),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    HudCleanText(
+                                        text = "${lightingState.phase.labelFa} ${RealTimeDayNightCycle.formatPersianClock(reviewHour)}",
+                                        fontSize = (9.0f * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CyanEnergy,
+                                        layoutDirection = LayoutDirection.Rtl,
+                                    )
+                                    HudCleanText(
+                                        text = stringResource(R.string.model_review_light_label),
+                                        fontSize = (9.0f * uiScale).sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = HudIvory,
+                                        layoutDirection = LayoutDirection.Rtl,
+                                    )
+                                }
+                                Slider(
+                                    value = reviewHour,
+                                    onValueChange = { reviewHour = it },
+                                    valueRange = 0f..23.95f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = CopperBright,
+                                        activeTrackColor = CyanEnergy,
+                                        inactiveTrackColor = Color(0xFF202B36),
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(28.dp * uiScale)
+                                        .testTag("model_review_time_slider"),
+                                )
+                            }
+
+                            HudCleanText(
+                                text = stringResource(R.string.model_review_drag_hint),
+                                fontSize = (8.4f * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFA8B8C6),
+                                layoutDirection = LayoutDirection.Rtl,
+                                modifier = Modifier.align(Alignment.End),
+                            )
+                        }
                     }
                 }
 
-                // Bottom Compact Inspector Controls Strip
-                ChamferedHudSurface(
-                    chamfer = 8.dp * uiScale,
-                    fillColor = Color(0xE20C1116),
-                    recessedGutterColor = Color(0xEC080B0F),
-                    outerBorderColor = BorderCopper.copy(alpha = 0.82f),
-                    outerBorderWidth = 1.dp,
-                    innerPlateBorderColor = Color(0x3AC87A45),
-                    innerPlateBorderWidth = 0.7.dp,
-                    innerInsetDp = 2.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .testTag("model_review_controls_bar"),
+                // TOP-RIGHT: Info Badge + Always-Accessible Eye Toggle to Hide/Show All UI
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp * uiScale),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp * uiScale, vertical = 8.dp * uiScale),
-                        verticalArrangement = Arrangement.spacedBy(6.dp * uiScale),
+                    AnimatedVisibility(
+                        visible = !uiHidden,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        ChamferedHudSurface(
+                            chamfer = 6.dp * uiScale,
+                            fillColor = Color(0xDC0C1116),
+                            recessedGutterColor = null,
+                            outerBorderColor = BorderCopper.copy(alpha = 0.78f),
+                            outerBorderWidth = 0.9.dp,
+                            modifier = Modifier.testTag("model_review_info_card"),
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp * uiScale)) {
-                                ReviewActionChip(
-                                    label = if (autoSpin) {
-                                        stringResource(R.string.model_review_spin_on)
-                                    } else {
-                                        stringResource(R.string.model_review_spin_off)
-                                    },
-                                    accentColor = if (autoSpin) CyanEnergy else BorderCopper,
-                                    uiScale = uiScale,
-                                    onClick = { autoSpin = !autoSpin },
-                                    modifier = Modifier.testTag("model_review_spin_toggle"),
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp * uiScale, vertical = 6.dp * uiScale),
+                                horizontalAlignment = Alignment.End,
+                            ) {
+                                HudCleanText(
+                                    text = selectedModel.titleFa,
+                                    fontSize = (11.6f * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = HudIvory,
+                                    layoutDirection = LayoutDirection.Rtl,
+                                    modifier = Modifier.testTag("model_review_title"),
                                 )
-                                ReviewActionChip(
-                                    label = stringResource(R.string.model_review_iso_preset),
-                                    accentColor = CopperBright,
-                                    uiScale = uiScale,
-                                    onClick = {
-                                        orbitYawDeg = 45f
-                                        orbitPitchDeg = 42f
-                                        orbitDistance = 11.2f
-                                    },
-                                    modifier = Modifier.testTag("model_review_iso_button"),
-                                )
-                                ReviewActionChip(
-                                    label = stringResource(R.string.model_review_hero_preset),
-                                    accentColor = CyanBright,
-                                    uiScale = uiScale,
-                                    onClick = {
-                                        orbitYawDeg = 35f
-                                        orbitPitchDeg = 16f
-                                        orbitDistance = selectedModel.defaultDistance
-                                    },
-                                    modifier = Modifier.testTag("model_review_hero_button"),
+                                HudCleanText(
+                                    text = "${selectedModel.specFa} · ${toPersianDigits(perfStats.fps)} FPS",
+                                    fontSize = (8.8f * uiScale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = CyanEnergy,
+                                    layoutDirection = LayoutDirection.Rtl,
                                 )
                             }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp * uiScale)) {
-                                ReviewModelKind.entries.forEach { kind ->
-                                    val active = kind == selectedModel
-                                    ReviewActionChip(
-                                        label = kind.titleFa,
-                                        accentColor = if (active) CyanEnergy else BorderCopper,
-                                        uiScale = uiScale,
-                                        onClick = {
-                                            selectedModel = kind
-                                            orbitDistance = kind.defaultDistance
-                                        },
-                                        modifier = Modifier.testTag("model_review_pick_${kind.name.lowercase()}"),
-                                    )
-                                }
-                            }
-                        }
-
-                        // Compact lighting hour scrub + touch hint
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp * uiScale),
-                        ) {
-                            HudCleanText(
-                                text = stringResource(R.string.model_review_drag_hint),
-                                fontSize = (9.0f * uiScale).sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFFB5C4D0),
-                                layoutDirection = LayoutDirection.Rtl,
-                            )
-
-                            Spacer(modifier = Modifier.width(6.dp * uiScale))
-
-                            Slider(
-                                value = reviewHour,
-                                onValueChange = { reviewHour = it },
-                                valueRange = 0f..23.95f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = CopperBright,
-                                    activeTrackColor = CyanEnergy,
-                                    inactiveTrackColor = Color(0xFF202B36),
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(28.dp * uiScale)
-                                    .testTag("model_review_time_slider"),
-                            )
-
-                            HudCleanText(
-                                text = "${lightingState.phase.labelFa} ${RealTimeDayNightCycle.formatPersianClock(reviewHour)}",
-                                fontSize = (9.6f * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = HudIvory,
-                                layoutDirection = LayoutDirection.Rtl,
-                            )
                         }
                     }
+
+                    ReviewEyeToggleButton(
+                        uiHidden = uiHidden,
+                        uiScale = uiScale,
+                        onClick = { uiHidden = !uiHidden },
+                        modifier = Modifier.testTag("model_review_hide_ui_button"),
+                    )
                 }
             }
         }
@@ -413,7 +473,71 @@ fun ModelReviewScreen(
 }
 
 @Composable
-private fun ReviewActionChip(
+private fun ReviewEyeToggleButton(
+    uiHidden: Boolean,
+    uiScale: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = ChamferedShape(6.dp * uiScale)
+    val cdText = stringResource(
+        if (uiHidden) R.string.model_review_cd_show_ui else R.string.model_review_cd_hide_ui,
+    )
+    ChamferedHudSurface(
+        chamfer = 6.dp * uiScale,
+        fillColor = if (uiHidden) Color(0x980C1116) else Color(0xE8131A22),
+        recessedGutterColor = null,
+        outerBorderColor = if (uiHidden) CyanEnergy.copy(alpha = 0.72f) else CopperBright.copy(alpha = 0.85f),
+        outerBorderWidth = 0.9.dp,
+        modifier = modifier
+            .size(48.dp)
+            .alpha(if (uiHidden) 0.78f else 1f)
+            .clip(shape)
+            .semantics { contentDescription = cdText }
+            .clickable(
+                indication = ripple(color = HudIvory.copy(alpha = 0.28f)),
+                interactionSource = remember { MutableInteractionSource() },
+                role = Role.Button,
+                onClick = onClick,
+            ),
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.size(22.dp)) {
+                val w = size.width
+                val h = size.height
+                val cy = h * 0.5f
+                val eyeOutline = Path().apply {
+                    moveTo(w * 0.08f, cy)
+                    quadraticTo(w * 0.50f, h * 0.14f, w * 0.92f, cy)
+                    quadraticTo(w * 0.50f, h * 0.86f, w * 0.08f, cy)
+                    close()
+                }
+                drawPath(
+                    path = eyeOutline,
+                    color = HudIvory,
+                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawCircle(
+                    color = if (uiHidden) CopperBright else CyanEnergy,
+                    radius = w * 0.15f,
+                    center = Offset(w * 0.5f, cy),
+                )
+                if (uiHidden) {
+                    drawLine(
+                        color = CopperBright,
+                        start = Offset(w * 0.18f, h * 0.82f),
+                        end = Offset(w * 0.82f, h * 0.18f),
+                        strokeWidth = 2.0.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewVerticalButton(
     label: String,
     accentColor: Color,
     uiScale: Float,
@@ -432,18 +556,20 @@ private fun ReviewActionChip(
             .clip(shape)
             .clickable(
                 indication = ripple(color = HudIvory.copy(alpha = 0.28f)),
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                interactionSource = remember { MutableInteractionSource() },
                 role = Role.Button,
                 onClick = onClick,
             ),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 12.dp * uiScale, vertical = 8.dp * uiScale),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp * uiScale),
             contentAlignment = Alignment.Center,
         ) {
             HudCleanText(
                 text = label,
-                fontSize = (10.2f * uiScale).sp,
+                fontSize = (9.8f * uiScale).sp,
                 fontWeight = FontWeight.Bold,
                 color = HudIvory,
                 layoutDirection = LayoutDirection.Rtl,
@@ -494,7 +620,7 @@ private fun ModelReviewFilamentViewport(
             ReviewFilamentBoot.ensureInit()
             ModelReviewFilamentHost(
                 appContext = context.applicationContext,
-                pineTreeGlb = buffers.pineTreeGlb,
+                treeGlb = buffers.treeGlb,
                 turntableGlb = buffers.turntableGlb,
             )
         }.onFailure {
@@ -554,7 +680,7 @@ private fun ModelReviewFilamentViewport(
 
 private class ModelReviewFilamentHost(
     private val appContext: Context,
-    pineTreeGlb: ByteBuffer,
+    treeGlb: ByteBuffer,
     turntableGlb: ByteBuffer,
 ) {
     private val engine: Engine = Engine.create()
@@ -580,13 +706,13 @@ private class ModelReviewFilamentHost(
 
     private val loadedAssets = mutableListOf<FilamentAsset>()
     private val sceneEntities = mutableListOf<IntArray>()
-    private var pineRootEntity: Int = 0
+    private var modelRootEntity: Int = 0
     private val mWork = FloatArray(16)
 
-    private var inModel = ReviewModelKind.ANCIENT_PINE
-    private var inYawDeg = 45f
-    private var inPitchDeg = 20f
-    private var inDist = 8.8f
+    private var inModel = ReviewModelKind.FOREST_OAK_TREE
+    private var inYawDeg = 38f
+    private var inPitchDeg = 18f
+    private var inDist = 8.4f
     private var inSpin = true
     private var inHour = 10.25f
     private var perfCb: (ScenePerfStats) -> Unit = {}
@@ -614,8 +740,8 @@ private class ModelReviewFilamentHost(
                 if (inSpin) {
                     spinAngleRad = (spinAngleRad + dt * 0.42f) % (2f * PI.toFloat())
                 }
-                if (pineRootEntity != 0) {
-                    val ti = engine.transformManager.getInstance(pineRootEntity)
+                if (modelRootEntity != 0) {
+                    val ti = engine.transformManager.getInstance(modelRootEntity)
                     if (ti != 0) {
                         FilamentMath.setTrsRadians(mWork, ryRad = spinAngleRad)
                         engine.transformManager.setTransform(ti, mWork)
@@ -651,7 +777,7 @@ private class ModelReviewFilamentHost(
         configureView()
         setupSun()
         loadAssetIntoScene(turntableGlb, castShadows = false, receiveShadows = true)
-        pineRootEntity = loadAssetIntoScene(pineTreeGlb, castShadows = true, receiveShadows = true)
+        modelRootEntity = loadAssetIntoScene(treeGlb, castShadows = true, receiveShadows = true)
         stepAtmosphere(forceCubemap = true)
         stepCamera()
     }

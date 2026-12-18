@@ -778,9 +778,9 @@ class ExampleRobolectricTest {
 
   @Test
   @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
-  fun `pine tree glb builds cleanly with literal image_png and main menu opens model review screen`() {
-    val treeGlb = com.example.scene3d.ForestTreeGlbBuilder.buildPineTreeGlb(textureSize = 128)
-    assertTrue(treeGlb.remaining() > 12_000)
+  fun `hand painted tree glb builds cleanly and model review left editor hides with eye toggle`() {
+    val treeGlb = com.example.scene3d.ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 128)
+    assertTrue(treeGlb.remaining() > 15_000)
     assertEquals(0x46546C67, treeGlb.getInt(0))
     assertEquals(2, treeGlb.getInt(4))
     assertEquals(treeGlb.remaining(), treeGlb.getInt(8))
@@ -789,8 +789,9 @@ class ExampleRobolectricTest {
     val jsonBytes = ByteArray(jsonLen)
     treeGlb.duplicate().apply { position(20); get(jsonBytes) }
     val jsonText = String(jsonBytes, Charsets.UTF_8)
-    assertTrue(jsonText.contains("PineBarkMat"))
-    assertTrue(jsonText.contains("PineNeedlesMat"))
+    assertTrue(jsonText.contains("TreeBarkMat"))
+    assertTrue(jsonText.contains("TreeCanopyMat"))
+    assertTrue(jsonText.contains("TreeLeafTuftMat"))
     assertTrue(jsonText.contains("\"image/png\""))
     assertTrue(!jsonText.contains("image\\/png"))
 
@@ -823,10 +824,23 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("model_review_screen").assertIsDisplayed()
-    composeRule.onNodeWithTag("model_review_title").assertTextEquals("کاج کهن‌سال جنگل")
+    composeRule.onNodeWithTag("model_review_left_editor").assertIsDisplayed()
+    composeRule.onNodeWithTag("model_review_title").assertTextEquals("درخت جنگلی دست‌کش")
     composeRule.onNodeWithTag("model_review_spin_toggle").assertIsDisplayed()
     composeRule.onNodeWithTag("model_review_iso_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("model_review_hide_ui_button").assertIsDisplayed()
 
+    // Tap Eye icon -> hides all UI panels/buttons except the Eye button itself
+    composeRule.onNodeWithTag("model_review_hide_ui_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("model_review_left_editor").assertDoesNotExist()
+    composeRule.onNodeWithTag("model_review_info_card").assertDoesNotExist()
+    composeRule.onNodeWithTag("model_review_hide_ui_button").assertIsDisplayed()
+
+    // Tap Eye icon again -> restores UI panels, then close returns to Main Menu
+    composeRule.onNodeWithTag("model_review_hide_ui_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("model_review_left_editor").assertIsDisplayed()
     composeRule.onNodeWithTag("model_review_close_button").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("model_review_screen").assertDoesNotExist()
