@@ -54,9 +54,9 @@ import com.example.data.GameRepository
 import com.example.data.PlayerProfileDoc
 import com.example.game.ShopSubTab
 import com.example.scene3d.AtmosphereLightingState
+import com.example.scene3d.ForestSceneView
 import com.example.scene3d.RealTimeDayNightCycle
 import com.example.scene3d.ScenePerfStats
-import com.example.scene3d.WestlandSceneView
 import com.example.ui.components.HudActionCluster
 import com.example.ui.components.HudAttackMode
 import com.example.ui.components.HudAutoToggleButton
@@ -78,8 +78,8 @@ private fun isRobolectricRuntime(): Boolean =
         Build.HARDWARE.equals("robolectric", ignoreCase = true)
 
 /**
- * Approved minimal #F1EDE8 Main Gameplay HUD rendered over the brand-new Westland-style
- * Filament 3D stage (undulating PBR terrain + 46-deg camera + real-time 24h day/night lighting).
+ * Approved minimal #F1EDE8 Main Gameplay HUD rendered over the Forest
+ * Filament 3D stage (undulating PBR terrain + 47-deg camera + real-time 24h day/night lighting).
  */
 @Composable
 fun GameHudScreen(
@@ -138,7 +138,7 @@ fun GameHudScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (enable3DScene) {
-            WestlandSceneView(
+            ForestSceneView(
                 joystickX = hud.joystickX,
                 joystickY = hud.joystickY,
                 pauseRendering = activeSubPage != GameFullScreenPage.NONE,

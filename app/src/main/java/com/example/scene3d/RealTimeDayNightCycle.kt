@@ -37,7 +37,7 @@ data class AtmosphereLightingState(
 /**
  * Real-world synchronized 24-hour solar & lunar lighting model.
  * Keeps nighttime clearly readable (cool moonlit silver-blue) while delivering warm dawn/dusk
- * shadows and crisp Westland-style daylight.
+ * shadows and crisp forest daylight.
  */
 object RealTimeDayNightCycle {
 
@@ -118,7 +118,7 @@ object RealTimeDayNightCycle {
             moteGlow = 1.6f,
             nightWeight = 0.18f,
         ),
-        // 09:00 — Crisp morning forest sun (Westland standard)
+        // 09:00 — Crisp morning forest sun
         Keyframe(
             hour = 9.0f,
             sunElevationDeg = 44f,

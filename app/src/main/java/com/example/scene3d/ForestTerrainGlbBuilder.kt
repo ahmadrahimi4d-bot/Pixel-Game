@@ -6,7 +6,6 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -17,15 +16,15 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Pure analytical terrain heightfield for the Westland-style forest clearing.
+ * Pure analytical terrain heightfield for the empty forest clearing base stage.
  * Keeps the central playable clearing level (~±7.5m) while rolling into gentle mossy berms outward.
  */
-object WestlandTerrainField {
+object ForestTerrainField {
     const val WORLD_HALF_EXTENT = 38f
 
     fun heightAt(x: Float, z: Float): Float {
         val r = hypot(x, z)
-        // Smooth radial ramp: playable flat central clearing (r <= 4.5m), gentle rolling Westland hills outward
+        // Smooth radial ramp: playable flat central clearing (r <= 4.2m), gentle rolling forest hills outward
         val t = ((r - 4.2f) / 11.5f).coerceIn(0f, 1f)
         val clearingFade = t * t * (3f - 2f * t)
 
@@ -40,12 +39,12 @@ object WestlandTerrainField {
         return micro * (0.35f + 0.65f * clearingFade) + (macro1 + macro2) * clearingFade + creekDip + outerRise
     }
 
-    /** Natural compacted frontier campsite patch (~3.1m) and two winding forest footpaths. */
+    /** Natural compacted frontier campsite patch (~3.15m) and two winding forest footpaths. */
     fun pathFactorAt(x: Float, z: Float, organicJitter: Float = 0f): Float {
         val dCenter = hypot(x, z) + organicJitter * 0.75f
         val clearing = exp(-(dCenter * dCenter) / (3.15f * 3.15f))
 
-        // Winding main Westland trail (SW <-> NE)
+        // Winding main forest trail (SW <-> NE)
         val trailCurveZ = sin(x * 0.18f + 0.25f) * 2.3f + cos(x * 0.08f) * 0.75f
         val dTrail1 = kotlin.math.abs(z - trailCurveZ) + organicJitter * 0.42f
         val trail1 = exp(-(dTrail1 * dTrail1) / (1.18f * 1.18f)) * exp(-(dCenter * dCenter) / (28f * 28f))
@@ -63,19 +62,29 @@ object WestlandTerrainField {
 
 /**
  * Generates clean, self-contained in-memory glTF 2.0 `.glb` buffers for:
- * 1) Crisp Westland-style forest terrain with seamless 512x512 isotropic PBR Albedo + Normal +
- *    Matte Roughness maps plus rich macro per-vertex meadow/trail zone tinting.
+ * 1) Isometric forest clearing terrain with seamless 512x512 isotropic PBR Albedo + Normal +
+ *    Matte Roughness PNG textures decoded natively by Filament's StbProvider plus macro COLOR_0 variation.
  * 2) Soft faceted ambient forest mote for floating pollen / moonlit fireflies.
  */
-object WestlandTerrainGlbBuilder {
+object ForestTerrainGlbBuilder {
 
-    fun buildTerrainGlb(gridResolution: Int = 112): ByteBuffer {
+    data class TerrainPbrMaps(
+        val size: Int,
+        val albedoRgba: ByteArray,
+        val normalRgba: ByteArray,
+        val metallicRoughnessRgba: ByteArray,
+    )
+
+    fun buildTerrainGlb(
+        gridResolution: Int = 112,
+        textureSize: Int = 512,
+    ): ByteBuffer {
         val res = gridResolution.coerceIn(48, 144)
         val vertCount = (res + 1) * (res + 1)
         val indexCount = res * res * 6
-        val half = WestlandTerrainField.WORLD_HALF_EXTENT
+        val half = ForestTerrainField.WORLD_HALF_EXTENT
         val worldSpan = half * 2f
-        val uvScale = 18.0f // 4.2m per 512x512 tile -> ~0.82cm texel sharpness
+        val uvScale = 18.0f // ~4.2m per 512x512 tile -> ~0.82cm texel sharpness
 
         val positions = FloatArray(vertCount * 3)
         val normals = FloatArray(vertCount * 3)
@@ -99,7 +108,7 @@ object WestlandTerrainGlbBuilder {
             for (gx in 0..res) {
                 val fx = gx.toFloat() / res.toFloat()
                 val wx = -half + fx * worldSpan
-                val wy = WestlandTerrainField.heightAt(wx, wz)
+                val wy = ForestTerrainField.heightAt(wx, wz)
 
                 val p3 = vIdx * 3
                 positions[p3] = wx
@@ -114,10 +123,10 @@ object WestlandTerrainGlbBuilder {
                 if (wz > maxZ) maxZ = wz
 
                 // Analytical finite-difference normal
-                val hL = WestlandTerrainField.heightAt(wx - eps, wz)
-                val hR = WestlandTerrainField.heightAt(wx + eps, wz)
-                val hD = WestlandTerrainField.heightAt(wx, wz - eps)
-                val hU = WestlandTerrainField.heightAt(wx, wz + eps)
+                val hL = ForestTerrainField.heightAt(wx - eps, wz)
+                val hR = ForestTerrainField.heightAt(wx + eps, wz)
+                val hD = ForestTerrainField.heightAt(wx, wz - eps)
+                val hU = ForestTerrainField.heightAt(wx, wz + eps)
                 var nx = hL - hR
                 var ny = 2f * eps
                 var nz = hD - hU
@@ -148,10 +157,10 @@ object WestlandTerrainGlbBuilder {
                 val macroNoise = fbm2d(wx * 0.16f + 11.3f, wz * 0.16f - 4.7f, octaves = 3)
                 val edgeJitter = (fbm2d(wx * 0.45f - 3.1f, wz * 0.45f + 8.4f, octaves = 2) - 0.5f) * 1.4f
                 val litterNoise = fbm2d(wx * 0.29f - 7.1f, wz * 0.29f + 9.2f, octaves = 2)
-                val pathBlend = WestlandTerrainField.pathFactorAt(wx, wz, organicJitter = edgeJitter)
+                val pathBlend = ForestTerrainField.pathFactorAt(wx, wz, organicJitter = edgeJitter)
                 val rEdge = (hypot(wx, wz) / half).coerceIn(0f, 1f)
 
-                // Vivid Westland sunlit emerald forest grass & deep moss patches (authored in sRGB, converted to linear)
+                // Vivid sunlit emerald forest grass & deep moss patches (authored in sRGB, converted to linear)
                 val grassSrgbR = lerp(0.19f, 0.34f, macroNoise)
                 val grassSrgbG = lerp(0.37f, 0.56f, macroNoise)
                 val grassSrgbB = lerp(0.12f, 0.20f, macroNoise)
@@ -162,7 +171,7 @@ object WestlandTerrainGlbBuilder {
                 var srgbG = lerp(grassSrgbG, 0.36f, leafMask * 0.62f)
                 var srgbB = lerp(grassSrgbB, 0.16f, leafMask * 0.62f)
 
-                // Warm sun-baked Westland packed earth trails & central campfire patch
+                // Warm packed earth trails & central campfire patch
                 val smoothPath = ((pathBlend - 0.18f) / 0.62f).coerceIn(0f, 1f).let { s -> s * s * (3f - 2f * s) }
                 val soilSrgbR = lerp(0.58f, 0.72f, macroNoise)
                 val soilSrgbG = lerp(0.41f, 0.53f, macroNoise)
@@ -198,11 +207,10 @@ object WestlandTerrainGlbBuilder {
             }
         }
 
-        // Embed lightweight 4x4 RGBA stub PNGs with LINEAR filter so ResourceLoader loads cleanly without
-        // invoking glGenerateMipmap; WestlandSceneView then binds our 512x512 CPU-mipmapped textures.
-        val stubWhite = encodePixelsToPng(IntArray(16) { 0xFFFFFFFF.toInt() }, 4, 4)
-        val stubFlatNormal = encodePixelsToPng(IntArray(16) { 0xFF8080FF.toInt() }, 4, 4)
-        val stubRough = encodePixelsToPng(IntArray(16) { 0xFF00EB00.toInt() }, 4, 4)
+        val pbrMaps = generateTerrainPbrMaps(size = textureSize)
+        val albedoPng = encodeRgbaToPng(pbrMaps.albedoRgba, pbrMaps.size)
+        val normalPng = encodeRgbaToPng(pbrMaps.normalRgba, pbrMaps.size)
+        val mrPng = encodeRgbaToPng(pbrMaps.metallicRoughnessRgba, pbrMaps.size)
 
         return packGlb(
             positions = positions,
@@ -213,9 +221,9 @@ object WestlandTerrainGlbBuilder {
             indices = indices,
             minPos = floatArrayOf(minX, minY, minZ),
             maxPos = floatArrayOf(maxX, maxY, maxZ),
-            albedoPng = stubWhite,
-            normalPng = stubFlatNormal,
-            metallicRoughnessPng = stubRough,
+            albedoPng = albedoPng,
+            normalPng = normalPng,
+            metallicRoughnessPng = mrPng,
         )
     }
 
@@ -262,7 +270,7 @@ object WestlandTerrainGlbBuilder {
         val binPadded = pad4(binRawSize)
 
         val json = JSONObject().apply {
-            put("asset", JSONObject().put("version", "2.0").put("generator", "FGStudioWestlandBuilder"))
+            put("asset", JSONObject().put("version", "2.0").put("generator", "FGStudioForestBuilder"))
             put("scene", 0)
             put("scenes", JSONArray().put(JSONObject().put("nodes", JSONArray().put(0))))
             put("nodes", JSONArray().put(JSONObject().put("mesh", 0)))
@@ -349,13 +357,6 @@ object WestlandTerrainGlbBuilder {
         }
     }
 
-    data class TerrainPbrMaps(
-        val size: Int,
-        val albedoRgba: ByteArray,
-        val normalRgba: ByteArray,
-        val metallicRoughnessRgba: ByteArray,
-    )
-
     fun generateTerrainPbrMaps(size: Int = 512): TerrainPbrMaps {
         val count = size * size
         val heightBuf = FloatArray(count)
@@ -375,17 +376,15 @@ object WestlandTerrainGlbBuilder {
                 val nGrain = periodicValueNoise(fx * 56f, fy * 56f, 56)
                 val nFine = periodicValueNoise(fx * 112f + 13.7f, fy * 112f + 27.3f, 112)
 
-                // Bold dual-scale pebbles & stones so ground texture is unmistakably crisp
+                // Dual-scale pebbles & stones so ground texture is unmistakably crisp
                 val pebbleCoarse = periodicPebbleBump(fx, fy, grid = 10)
                 val pebbleFine = periodicPebbleBump(fx + 0.43f, fy + 0.29f, grid = 24)
                 val pebble = max(pebbleCoarse, pebbleFine * 0.78f)
 
-                // Combine height for crisp tangent-space normal map
                 val h = nBroad * 0.26f + nMedium * 0.24f + nClump * 0.18f + nGrain * 0.12f + nFine * 0.06f + pebble * 0.64f
                 val idx = y * size + x
                 heightBuf[idx] = h
 
-                // High-contrast neutral-warm detail map (multiplies linear COLOR_0 cleanly)
                 val clodMix = (nBroad * 0.55f + nMedium * 0.45f).coerceIn(0f, 1f)
                 val turfSpeck = ((nClump - 0.45f) * 2.6f).coerceIn(0f, 1f)
                 val grit = (nGrain - 0.5f) * 0.26f + (nFine - 0.5f) * 0.14f
@@ -394,7 +393,7 @@ object WestlandTerrainGlbBuilder {
                 var g = lerp(0.60f, 0.94f, clodMix) + grit
                 var b = lerp(0.54f, 0.86f, clodMix) + grit * 0.85f
 
-                // Deep organic soil crevices & turf shadows for palpable surface grain
+                // Deep organic soil crevices & turf shadows
                 val pocket = (1f - turfSpeck) * (1f - clodMix * 0.55f)
                 r = lerp(r, 0.40f, pocket * 0.62f)
                 g = lerp(g, 0.42f, pocket * 0.58f)
@@ -471,10 +470,20 @@ object WestlandTerrainGlbBuilder {
         )
     }
 
-    private fun encodePixelsToPng(pixels: IntArray, w: Int, h: Int): ByteArray {
-        val bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    private fun encodeRgbaToPng(rgba: ByteArray, size: Int): ByteArray {
+        val count = size * size
+        val pixels = IntArray(count)
+        for (i in 0 until count) {
+            val p4 = i * 4
+            val r = rgba[p4].toInt() and 0xFF
+            val g = rgba[p4 + 1].toInt() and 0xFF
+            val b = rgba[p4 + 2].toInt() and 0xFF
+            val a = rgba[p4 + 3].toInt() and 0xFF
+            pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        val bmp = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
         return try {
-            ByteArrayOutputStream(w * h).use { out ->
+            ByteArrayOutputStream(size * size).use { out ->
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
                 out.toByteArray()
             }
@@ -520,7 +529,7 @@ object WestlandTerrainGlbBuilder {
 
         val vertCount = positions.size / 3
         val json = JSONObject().apply {
-            put("asset", JSONObject().put("version", "2.0").put("generator", "FGStudioWestlandBuilder"))
+            put("asset", JSONObject().put("version", "2.0").put("generator", "FGStudioForestBuilder"))
             put("scene", 0)
             put("scenes", JSONArray().put(JSONObject().put("nodes", JSONArray().put(0))))
             put("nodes", JSONArray().put(JSONObject().put("mesh", 0)))
@@ -529,7 +538,7 @@ object WestlandTerrainGlbBuilder {
                 JSONArray().put(
                     JSONObject()
                         .put("magFilter", 9729) // LINEAR
-                        .put("minFilter", 9729) // LINEAR (no glGenerateMipmap on placeholder)
+                        .put("minFilter", 9987) // LINEAR_MIPMAP_LINEAR
                         .put("wrapS", 10497)    // REPEAT
                         .put("wrapT", 10497),
                 ),
@@ -552,7 +561,7 @@ object WestlandTerrainGlbBuilder {
                 "materials",
                 JSONArray().put(
                     JSONObject().apply {
-                        put("name", "WestlandForestGround")
+                        put("name", "ForestGroundMat")
                         put(
                             "pbrMetallicRoughness",
                             JSONObject().apply {
@@ -620,7 +629,10 @@ object WestlandTerrainGlbBuilder {
             )
         }
 
-        val jsonBytes = json.toString().toByteArray(Charsets.UTF_8)
+        // CRITICAL: org.json.JSONObject escapes '/' as '\/' ("image\/png"), which causes gltfio
+        // ResourceLoader to miss the StbProvider key ("image/png"). Unescape '\/' back to '/'.
+        val jsonText = json.toString().replace("\\/", "/")
+        val jsonBytes = jsonText.toByteArray(Charsets.UTF_8)
         val jsonPadded = pad4(jsonBytes.size)
         val totalLen = 12 + 8 + jsonPadded + 8 + binPadded
 

@@ -667,7 +667,7 @@ class ExampleRobolectricTest {
 
   @Test
   @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
-  fun `westland day-night cycle maps real hours to readable lighting and terrain glb builds cleanly`() {
+  fun `forest day-night cycle maps real hours to readable lighting and terrain glb builds cleanly`() {
     val dawn = com.example.scene3d.RealTimeDayNightCycle.evaluate(6.25f)
     val day = com.example.scene3d.RealTimeDayNightCycle.evaluate(12.5f)
     val dusk = com.example.scene3d.RealTimeDayNightCycle.evaluate(18.25f)
@@ -682,21 +682,31 @@ class ExampleRobolectricTest {
     assertEquals("۲۳:۰۰", com.example.scene3d.RealTimeDayNightCycle.formatPersianClock(23.0f))
 
     // Terrain center stays nearly flat for future base/landmarks
-    assertEquals(0f, com.example.scene3d.WestlandTerrainField.heightAt(0f, 0f), 0.10f)
+    assertEquals(0f, com.example.scene3d.ForestTerrainField.heightAt(0f, 0f), 0.10f)
 
-    val glb = com.example.scene3d.WestlandTerrainGlbBuilder.buildTerrainGlb(gridResolution = 48)
+    val glb = com.example.scene3d.ForestTerrainGlbBuilder.buildTerrainGlb(gridResolution = 48, textureSize = 128)
     assertTrue(glb.remaining() > 10_000)
     assertEquals(0x46546C67, glb.getInt(0))
     assertEquals(2, glb.getInt(4))
     assertEquals(glb.remaining(), glb.getInt(8))
 
-    val moteGlb = com.example.scene3d.WestlandTerrainGlbBuilder.buildMoteGlb()
+    // Verify JSON chunk uses literal "image/png" (never escaped "image\/png") so gltfio StbProvider matches
+    val jsonLen = glb.getInt(12)
+    val jsonBytes = ByteArray(jsonLen)
+    val dup = glb.duplicate()
+    dup.position(20)
+    dup.get(jsonBytes)
+    val jsonText = String(jsonBytes, Charsets.UTF_8)
+    assertTrue("GLB JSON must contain literal image/png", jsonText.contains("\"image/png\""))
+    assertTrue("GLB JSON must not escape slashes in mimeType", !jsonText.contains("image\\/png"))
+
+    val moteGlb = com.example.scene3d.ForestTerrainGlbBuilder.buildMoteGlb()
     assertTrue(moteGlb.remaining() > 256)
     assertEquals(0x46546C67, moteGlb.getInt(0))
     assertEquals(2, moteGlb.getInt(4))
     assertEquals(moteGlb.remaining(), moteGlb.getInt(8))
 
-    val pbr = com.example.scene3d.WestlandTerrainGlbBuilder.generateTerrainPbrMaps(size = 128)
+    val pbr = com.example.scene3d.ForestTerrainGlbBuilder.generateTerrainPbrMaps(size = 128)
     assertEquals(128, pbr.size)
     assertEquals(128 * 128 * 4, pbr.albedoRgba.size)
     assertEquals(128 * 128 * 4, pbr.normalRgba.size)
