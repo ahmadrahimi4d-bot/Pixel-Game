@@ -80,7 +80,7 @@ private object ForestFilamentBoot {
 
 private data class ForestPreparedAssets(
     val terrainGlb: ByteBuffer,
-    val treeGlb: ByteBuffer,
+    val treeGlbs: Map<ForestTreeVariant, ByteBuffer>,
     val moteGlb: ByteBuffer,
 )
 
@@ -88,42 +88,42 @@ private object ForestGlbCache {
     @Volatile
     private var cachedTerrainBytes: ByteArray? = null
 
-    @Volatile
-    private var cachedTreeBytes: ByteArray? = null
+    private val cachedTreeBytes = HashMap<ForestTreeVariant, ByteArray>()
 
     @Volatile
     private var cachedMoteBytes: ByteArray? = null
 
     fun getOrBuild(): ForestPreparedAssets {
-        var tBytes = cachedTerrainBytes
-        var pBytes = cachedTreeBytes
-        var mBytes = cachedMoteBytes
-        if (tBytes == null || pBytes == null || mBytes == null) {
-            synchronized(this) {
-                tBytes = cachedTerrainBytes
-                pBytes = cachedTreeBytes
-                mBytes = cachedMoteBytes
-                if (tBytes == null) {
-                    val buf = ForestTerrainGlbBuilder.buildTerrainGlb(gridResolution = 96, textureSize = 512)
-                    tBytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                    cachedTerrainBytes = tBytes
-                }
-                if (pBytes == null) {
-                    val buf = ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 640)
-                    pBytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                    cachedTreeBytes = pBytes
-                }
-                if (mBytes == null) {
-                    val buf = ForestTerrainGlbBuilder.buildMoteGlb()
-                    mBytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                    cachedMoteBytes = mBytes
-                }
+        val tBytes: ByteArray
+        val mBytes: ByteArray
+        val treesMap = HashMap<ForestTreeVariant, ByteBuffer>(ForestTreeVariant.entries.size)
+        synchronized(this) {
+            var terrain = cachedTerrainBytes
+            if (terrain == null) {
+                val buf = ForestTerrainGlbBuilder.buildTerrainGlb(gridResolution = 96, textureSize = 512)
+                terrain = ByteArray(buf.remaining()).also { buf.get(it) }
+                cachedTerrainBytes = terrain
             }
+            tBytes = terrain
+            for (variant in ForestTreeVariant.entries) {
+                val bytes = cachedTreeBytes.getOrPut(variant) {
+                    val buf = ForestTreeGlbBuilder.buildTreeGlb(variant, textureSize = 512)
+                    ByteArray(buf.remaining()).also { buf.get(it) }
+                }
+                treesMap[variant] = toDirectBuffer(bytes)
+            }
+            var mote = cachedMoteBytes
+            if (mote == null) {
+                val buf = ForestTerrainGlbBuilder.buildMoteGlb()
+                mote = ByteArray(buf.remaining()).also { buf.get(it) }
+                cachedMoteBytes = mote
+            }
+            mBytes = mote
         }
         return ForestPreparedAssets(
-            terrainGlb = toDirectBuffer(tBytes!!),
-            treeGlb = toDirectBuffer(pBytes!!),
-            moteGlb = toDirectBuffer(mBytes!!),
+            terrainGlb = toDirectBuffer(tBytes),
+            treeGlbs = treesMap,
+            moteGlb = toDirectBuffer(mBytes),
         )
     }
 
@@ -190,7 +190,7 @@ fun ForestSceneView(
             ForestSceneHost(
                 appContext = context.applicationContext,
                 terrainGlb = readyAssets.terrainGlb,
-                treeGlb = readyAssets.treeGlb,
+                treeGlbs = readyAssets.treeGlbs,
                 moteGlb = readyAssets.moteGlb,
             )
         }.onFailure { err ->
@@ -263,7 +263,7 @@ fun ForestSceneView(
 private class ForestSceneHost(
     private val appContext: Context,
     terrainGlb: ByteBuffer,
-    treeGlb: ByteBuffer,
+    treeGlbs: Map<ForestTreeVariant, ByteBuffer>,
     moteGlb: ByteBuffer,
 ) {
     private val engine: Engine = Engine.create()
@@ -409,7 +409,7 @@ private class ForestSceneHost(
         configureView()
         setupSunLight()
         loadTerrain(terrainGlb)
-        loadReferencePineTree(treeGlb)
+        loadForestGrove(treeGlbs)
         loadMotes(moteGlb)
         stepAtmosphere(forceCubemap = true)
         stepCamera(0f)
@@ -476,35 +476,60 @@ private class ForestSceneHost(
         loadedAssets.add(asset)
     }
 
-    private fun loadReferencePineTree(treeGlb: ByteBuffer) {
-        val treeBuf = treeGlb.duplicate().apply { rewind() }
-        val asset = assetLoader.createAsset(treeBuf) ?: return
-        resourceLoader.loadResources(asset)
-        asset.releaseSourceData()
-
-        val entities = asset.entities
+    private fun loadForestGrove(treeGlbs: Map<ForestTreeVariant, ByteBuffer>) {
+        data class TreePlacement(
+            val variant: ForestTreeVariant,
+            val x: Float,
+            val z: Float,
+            val ryRad: Float,
+            val scale: Float,
+        )
+        val grove = listOf(
+            TreePlacement(ForestTreeVariant.BROADLEAF_OAK, x = -2.8f, z = -2.6f, ryRad = 0.38f, scale = 1.0f),
+            TreePlacement(ForestTreeVariant.LAYERED_PINE, x = 2.6f, z = -4.2f, ryRad = 1.15f, scale = 1.02f),
+            TreePlacement(ForestTreeVariant.GNARLED_ANCIENT_OAK, x = -5.6f, z = 1.4f, ryRad = 2.15f, scale = 1.04f),
+            TreePlacement(ForestTreeVariant.SLENDER_YOUNG, x = 3.2f, z = 1.2f, ryRad = -0.65f, scale = 0.96f),
+            TreePlacement(ForestTreeVariant.LAYERED_PINE, x = -6.8f, z = -5.4f, ryRad = 0.55f, scale = 0.92f),
+            TreePlacement(ForestTreeVariant.BROADLEAF_OAK, x = 6.2f, z = -2.2f, ryRad = 1.85f, scale = 0.95f),
+        )
+        val byVariant = grove.groupBy { it.variant }
         val rm = engine.renderableManager
-        for (entity in entities) {
-            val ri = rm.getInstance(entity)
-            if (ri != 0) {
-                rm.setCastShadows(ri, true)
-                rm.setReceiveShadows(ri, true)
+        val tm = engine.transformManager
+        for ((variant, placements) in byVariant) {
+            val buf = treeGlbs[variant]?.duplicate()?.apply { rewind() } ?: continue
+            val instances = arrayOfNulls<FilamentInstance>(placements.size)
+            val asset = assetLoader.createInstancedAsset(buf, instances) ?: continue
+            resourceLoader.loadResources(asset)
+            asset.releaseSourceData()
+            loadedAssets.add(asset)
+            for (i in placements.indices) {
+                val inst = instances[i] ?: continue
+                val p = placements[i]
+                for (entity in inst.entities) {
+                    val ri = rm.getInstance(entity)
+                    if (ri != 0) {
+                        rm.setCastShadows(ri, true)
+                        rm.setReceiveShadows(ri, true)
+                    }
+                }
+                val ti = tm.getInstance(inst.root)
+                if (ti != 0) {
+                    FilamentMath.setTrsRadians(
+                        mWork,
+                        tx = p.x,
+                        ty = ForestTerrainField.heightAt(p.x, p.z),
+                        tz = p.z,
+                        ryRad = p.ryRad,
+                        sx = p.scale,
+                        sy = p.scale,
+                        sz = p.scale,
+                    )
+                    tm.setTransform(ti, mWork)
+                }
+                scene.addEntities(inst.entities)
+                sceneAssetEntities.add(inst.entities)
             }
         }
-        val ti = engine.transformManager.getInstance(asset.root)
-        if (ti != 0) {
-            FilamentMath.setTrsRadians(
-                mWork,
-                tx = -2.2f,
-                ty = 0f,
-                tz = -2.4f,
-                ryRad = 0.45f,
-            )
-            engine.transformManager.setTransform(ti, mWork)
-        }
-        scene.addEntities(entities)
-        sceneAssetEntities.add(entities)
-        loadedAssets.add(asset)
     }
 
     private fun loadMotes(moteGlb: ByteBuffer) {

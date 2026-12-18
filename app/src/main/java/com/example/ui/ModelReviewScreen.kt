@@ -75,6 +75,7 @@ import com.example.R
 import com.example.scene3d.AtmosphereLightingState
 import com.example.scene3d.FilamentMath
 import com.example.scene3d.ForestTreeGlbBuilder
+import com.example.scene3d.ForestTreeVariant
 import com.example.scene3d.RealTimeDayNightCycle
 import com.example.scene3d.ScenePerfStats
 import com.example.ui.components.ChamferedHudSurface
@@ -120,17 +121,17 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class ReviewModelKind(
-    val titleFa: String,
-    val specFa: String,
-    val focusHeightMeters: Float,
-    val defaultDistance: Float,
+    val variant: ForestTreeVariant,
+    val titleFa: String = variant.titleFa,
+    val specFa: String = variant.specFa,
+    val focusHeightMeters: Float = variant.focusHeightMeters,
+    val defaultDistance: Float = variant.defaultOrbitDistance,
+    val defaultYawDeg: Float = variant.defaultYawDeg,
 ) {
-    FOREST_OAK_TREE(
-        titleFa = "درخت جنگلی دست‌کش",
-        specFa = "سبک نقاشی با دست · ارتفاع ۴.۸ متر",
-        focusHeightMeters = 2.22f,
-        defaultDistance = 9.8f,
-    ),
+    BROADLEAF_OAK(ForestTreeVariant.BROADLEAF_OAK),
+    SLENDER_YOUNG(ForestTreeVariant.SLENDER_YOUNG),
+    LAYERED_PINE(ForestTreeVariant.LAYERED_PINE),
+    GNARLED_ANCIENT_OAK(ForestTreeVariant.GNARLED_ANCIENT_OAK),
 }
 
 private fun isReviewRobolectricRuntime(): Boolean =
@@ -156,39 +157,35 @@ private object ReviewFilamentBoot {
 }
 
 private data class ReviewPreparedBuffers(
-    val treeGlb: ByteBuffer,
+    val modelGlb: ByteBuffer,
     val turntableGlb: ByteBuffer,
 )
 
 private object ReviewGlbCache {
-    @Volatile
-    private var cachedTreeBytes: ByteArray? = null
+    private val cachedModelBytes = HashMap<ReviewModelKind, ByteArray>()
 
     @Volatile
     private var cachedTurntableBytes: ByteArray? = null
 
-    fun getOrBuild(): ReviewPreparedBuffers {
-        var tBytes = cachedTreeBytes
-        var dBytes = cachedTurntableBytes
-        if (tBytes == null || dBytes == null) {
-            synchronized(this) {
-                tBytes = cachedTreeBytes
-                dBytes = cachedTurntableBytes
-                if (tBytes == null) {
-                    val buf = ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 640)
-                    tBytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                    cachedTreeBytes = tBytes
-                }
-                if (dBytes == null) {
-                    val buf = ForestTreeGlbBuilder.buildTurntableDiscGlb(radius = 2.65f, textureSize = 256)
-                    dBytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                    cachedTurntableBytes = dBytes
-                }
+    fun getOrBuild(kind: ReviewModelKind): ReviewPreparedBuffers {
+        val mBytes: ByteArray
+        val dBytes: ByteArray
+        synchronized(this) {
+            mBytes = cachedModelBytes.getOrPut(kind) {
+                val buf = ForestTreeGlbBuilder.buildTreeGlb(kind.variant, textureSize = 512)
+                ByteArray(buf.remaining()).also { buf.get(it) }
             }
+            var disc = cachedTurntableBytes
+            if (disc == null) {
+                val buf = ForestTreeGlbBuilder.buildTurntableDiscGlb(radius = 2.65f, textureSize = 256)
+                disc = ByteArray(buf.remaining()).also { buf.get(it) }
+                cachedTurntableBytes = disc
+            }
+            dBytes = disc
         }
         return ReviewPreparedBuffers(
-            treeGlb = toDirectBuffer(tBytes!!),
-            turntableGlb = toDirectBuffer(dBytes!!),
+            modelGlb = toDirectBuffer(mBytes),
+            turntableGlb = toDirectBuffer(dBytes),
         )
     }
 
@@ -213,12 +210,12 @@ fun ModelReviewScreen(
 ) {
     BackHandler { onClose() }
 
-    var selectedModel by remember { mutableStateOf(ReviewModelKind.FOREST_OAK_TREE) }
-    var orbitYawDeg by remember { mutableFloatStateOf(38f) }
-    var orbitPitchDeg by remember { mutableFloatStateOf(18f) }
+    var selectedModel by remember { mutableStateOf(ReviewModelKind.BROADLEAF_OAK) }
+    var orbitYawDeg by remember { mutableFloatStateOf(selectedModel.defaultYawDeg) }
+    var orbitPitchDeg by remember { mutableFloatStateOf(14f) }
     var orbitDistance by remember { mutableFloatStateOf(selectedModel.defaultDistance) }
     var autoSpin by remember { mutableStateOf(true) }
-    var reviewHour by remember { mutableFloatStateOf(initialTimeOverrideHours ?: 10.25f) }
+    var reviewHour by remember { mutableFloatStateOf(initialTimeOverrideHours ?: 10.75f) }
     var uiHidden by remember { mutableStateOf(false) }
     var perfStats by remember { mutableStateOf(ScenePerfStats()) }
     val lightingState = remember(reviewHour) { RealTimeDayNightCycle.evaluate(reviewHour) }
@@ -311,6 +308,7 @@ fun ModelReviewScreen(
                                     uiScale = uiScale,
                                     onClick = {
                                         selectedModel = kind
+                                        orbitYawDeg = kind.defaultYawDeg
                                         orbitDistance = kind.defaultDistance
                                     },
                                     modifier = Modifier
@@ -600,17 +598,17 @@ private fun ModelReviewFilamentViewport(
     val latestHour by rememberUpdatedState(reviewHour)
     val latestPerfCb by rememberUpdatedState(onPerfStats)
 
-    var prepared by remember { mutableStateOf<ReviewPreparedBuffers?>(null) }
-    LaunchedEffect(Unit) {
+    var prepared by remember { mutableStateOf<Pair<ReviewModelKind, ReviewPreparedBuffers>?>(null) }
+    LaunchedEffect(modelKind) {
         prepared = withContext(Dispatchers.Default) {
-            runCatching { ReviewGlbCache.getOrBuild() }
-                .onFailure { Log.e("ModelReviewScreen", "Failed to build review GLBs", it) }
+            runCatching { modelKind to ReviewGlbCache.getOrBuild(modelKind) }
+                .onFailure { Log.e("ModelReviewScreen", "Failed to build review GLB for $modelKind", it) }
                 .getOrNull()
         }
     }
 
-    val buffers = prepared
-    if (buffers == null) {
+    val initialPair = prepared
+    if (initialPair == null) {
         Box(modifier = modifier.background(Color(0xFF0A1015)))
         return
     }
@@ -620,13 +618,18 @@ private fun ModelReviewFilamentViewport(
             ReviewFilamentBoot.ensureInit()
             ModelReviewFilamentHost(
                 appContext = context.applicationContext,
-                treeGlb = buffers.treeGlb,
-                turntableGlb = buffers.turntableGlb,
+                initialModel = initialPair.first,
+                initialTreeGlb = initialPair.second.modelGlb,
+                turntableGlb = initialPair.second.turntableGlb,
             )
         }.onFailure {
             Log.e("ModelReviewScreen", "Failed to init Filament review host", it)
         }.getOrNull()
     } ?: return
+
+    LaunchedEffect(initialPair) {
+        host.swapModelIfNeeded(initialPair.first, initialPair.second.modelGlb)
+    }
 
     DisposableEffect(lifecycleOwner, host) {
         val observer = LifecycleEventObserver { _, event ->
@@ -680,7 +683,8 @@ private fun ModelReviewFilamentViewport(
 
 private class ModelReviewFilamentHost(
     private val appContext: Context,
-    treeGlb: ByteBuffer,
+    initialModel: ReviewModelKind,
+    initialTreeGlb: ByteBuffer,
     turntableGlb: ByteBuffer,
 ) {
     private val engine: Engine = Engine.create()
@@ -704,17 +708,18 @@ private class ModelReviewFilamentHost(
     private var colorGrading: ColorGrading? = null
     private var sunEntity: Int = 0
 
-    private val loadedAssets = mutableListOf<FilamentAsset>()
-    private val sceneEntities = mutableListOf<IntArray>()
+    private var turntableAsset: FilamentAsset? = null
+    private var currentModelAsset: FilamentAsset? = null
+    private var loadedModelKind: ReviewModelKind = initialModel
     private var modelRootEntity: Int = 0
     private val mWork = FloatArray(16)
 
-    private var inModel = ReviewModelKind.FOREST_OAK_TREE
-    private var inYawDeg = 38f
-    private var inPitchDeg = 18f
-    private var inDist = 9.8f
+    private var inModel = initialModel
+    private var inYawDeg = initialModel.defaultYawDeg
+    private var inPitchDeg = 14f
+    private var inDist = initialModel.defaultDistance
     private var inSpin = true
-    private var inHour = 10.25f
+    private var inHour = 10.75f
     private var perfCb: (ScenePerfStats) -> Unit = {}
     private var pullCb: () -> Unit = {}
 
@@ -776,8 +781,9 @@ private class ModelReviewFilamentHost(
     init {
         configureView()
         setupSun()
-        loadAssetIntoScene(turntableGlb, castShadows = false, receiveShadows = true)
-        modelRootEntity = loadAssetIntoScene(treeGlb, castShadows = true, receiveShadows = true)
+        turntableAsset = loadAssetIntoScene(turntableGlb, castShadows = false, receiveShadows = true)
+        currentModelAsset = loadAssetIntoScene(initialTreeGlb, castShadows = true, receiveShadows = true)
+        modelRootEntity = currentModelAsset?.root ?: 0
         stepAtmosphere(forceCubemap = true)
         stepCamera()
     }
@@ -814,9 +820,9 @@ private class ModelReviewFilamentHost(
         scene.addEntity(sunEntity)
     }
 
-    private fun loadAssetIntoScene(glb: ByteBuffer, castShadows: Boolean, receiveShadows: Boolean): Int {
+    private fun loadAssetIntoScene(glb: ByteBuffer, castShadows: Boolean, receiveShadows: Boolean): FilamentAsset? {
         val buf = glb.duplicate().apply { rewind() }
-        val asset = assetLoader.createAsset(buf) ?: return 0
+        val asset = assetLoader.createAsset(buf) ?: return null
         resourceLoader.loadResources(asset)
         asset.releaseSourceData()
         val rm = engine.renderableManager
@@ -828,9 +834,20 @@ private class ModelReviewFilamentHost(
             }
         }
         scene.addEntities(asset.entities)
-        sceneEntities.add(asset.entities)
-        loadedAssets.add(asset)
-        return asset.root
+        return asset
+    }
+
+    fun swapModelIfNeeded(kind: ReviewModelKind, glb: ByteBuffer) {
+        if (isDestroyed || kind == loadedModelKind) return
+        currentModelAsset?.let { old ->
+            scene.removeEntities(old.entities)
+            assetLoader.destroyAsset(old)
+        }
+        currentModelAsset = loadAssetIntoScene(glb, castShadows = true, receiveShadows = true)
+        modelRootEntity = currentModelAsset?.root ?: 0
+        loadedModelKind = kind
+        spinAngleRad = 0f
+        stepCamera()
     }
 
     private fun stepCamera() {
@@ -960,8 +977,16 @@ private class ModelReviewFilamentHost(
         displayHelper.detach()
         swapChain?.let { engine.destroySwapChain(it); engine.flushAndWait() }
         swapChain = null
-        sceneEntities.forEach { scene.removeEntities(it) }; sceneEntities.clear()
-        loadedAssets.forEach { assetLoader.destroyAsset(it) }; loadedAssets.clear()
+        currentModelAsset?.let {
+            scene.removeEntities(it.entities)
+            assetLoader.destroyAsset(it)
+        }
+        currentModelAsset = null
+        turntableAsset?.let {
+            scene.removeEntities(it.entities)
+            assetLoader.destroyAsset(it)
+        }
+        turntableAsset = null
         if (sunEntity != 0) {
             scene.removeEntity(sunEntity); engine.destroyEntity(sunEntity)
             EntityManager.get().destroy(sunEntity); sunEntity = 0

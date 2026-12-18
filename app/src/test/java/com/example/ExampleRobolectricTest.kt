@@ -779,21 +779,23 @@ class ExampleRobolectricTest {
   @Test
   @Config(sdk = [36], qualifiers = "w800dp-h380dp-xhdpi")
   fun `hand painted tree glb builds cleanly and model review left editor hides with eye toggle`() {
-    val treeGlb = com.example.scene3d.ForestTreeGlbBuilder.buildForestTreeGlb(textureSize = 128)
-    assertTrue(treeGlb.remaining() > 15_000)
-    assertEquals(0x46546C67, treeGlb.getInt(0))
-    assertEquals(2, treeGlb.getInt(4))
-    assertEquals(treeGlb.remaining(), treeGlb.getInt(8))
+    for (variant in com.example.scene3d.ForestTreeVariant.entries) {
+      val treeGlb = com.example.scene3d.ForestTreeGlbBuilder.buildTreeGlb(variant, textureSize = 128)
+      assertTrue("${variant.name} GLB too small", treeGlb.remaining() > 12_000)
+      assertEquals(0x46546C67, treeGlb.getInt(0))
+      assertEquals(2, treeGlb.getInt(4))
+      assertEquals(treeGlb.remaining(), treeGlb.getInt(8))
 
-    val jsonLen = treeGlb.getInt(12)
-    val jsonBytes = ByteArray(jsonLen)
-    treeGlb.duplicate().apply { position(20); get(jsonBytes) }
-    val jsonText = String(jsonBytes, Charsets.UTF_8)
-    assertTrue(jsonText.contains("TreeBarkMat"))
-    assertTrue(jsonText.contains("TreeCanopyMat"))
-    assertTrue(jsonText.contains("TreeLeafTuftMat"))
-    assertTrue(jsonText.contains("\"image/png\""))
-    assertTrue(!jsonText.contains("image\\/png"))
+      val jsonLen = treeGlb.getInt(12)
+      val jsonBytes = ByteArray(jsonLen)
+      treeGlb.duplicate().apply { position(20); get(jsonBytes) }
+      val jsonText = String(jsonBytes, Charsets.UTF_8)
+      assertTrue(jsonText.contains("TreeBarkMat"))
+      assertTrue(jsonText.contains("TreeCanopyMat"))
+      assertTrue(jsonText.contains("TreeLeafTuftMat"))
+      assertTrue(jsonText.contains("\"image/png\""))
+      assertTrue(!jsonText.contains("image\\/png"))
+    }
 
     val discGlb = com.example.scene3d.ForestTreeGlbBuilder.buildTurntableDiscGlb(textureSize = 128)
     assertTrue(discGlb.remaining() > 5_000)
@@ -825,7 +827,18 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("model_review_screen").assertIsDisplayed()
     composeRule.onNodeWithTag("model_review_left_editor").assertIsDisplayed()
-    composeRule.onNodeWithTag("model_review_title").assertTextEquals("درخت جنگلی دست‌کش")
+    composeRule.onNodeWithTag("model_review_title").assertTextEquals("بلوط تنومند")
+    composeRule.onNodeWithTag("model_review_pick_slender_young").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("model_review_title").assertTextEquals("درخت جوان")
+    composeRule.onNodeWithTag("model_review_pick_layered_pine").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("model_review_title").assertTextEquals("کاج چندطبقه")
+    composeRule.onNodeWithTag("model_review_pick_gnarled_ancient_oak").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("model_review_title").assertTextEquals("بلوط کهنسال")
+    composeRule.onNodeWithTag("model_review_pick_broadleaf_oak").performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("model_review_spin_toggle").assertIsDisplayed()
     composeRule.onNodeWithTag("model_review_iso_button").assertIsDisplayed()
     composeRule.onNodeWithTag("model_review_hide_ui_button").assertIsDisplayed()
