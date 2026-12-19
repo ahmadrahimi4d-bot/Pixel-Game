@@ -797,6 +797,29 @@ class ExampleRobolectricTest {
       assertTrue(!jsonText.contains("image\\/png"))
     }
 
+    val oakLeafPng = java.io.File("src/main/assets/trees/oak_leaf_cluster.png").readBytes()
+    val oakBarkPng = java.io.File("src/main/assets/trees/oak_bark_painted.png").readBytes()
+    val oakBarkNormalPng = java.io.File("src/main/assets/trees/oak_bark_normal.png").readBytes()
+    val oakBarkMrPng = java.io.File("src/main/assets/trees/oak_bark_mr.png").readBytes()
+    val paintedOakGlb = com.example.scene3d.OakPaintedCardTreeBuilder.build(
+      leafClusterPng = oakLeafPng,
+      barkAlbedoPng = oakBarkPng,
+      barkNormalPng = oakBarkNormalPng,
+      barkMrPng = oakBarkMrPng,
+    )
+    assertTrue("Painted oak GLB too small", paintedOakGlb.remaining() > 200_000)
+    assertEquals(0x46546C67, paintedOakGlb.getInt(0))
+    assertEquals(2, paintedOakGlb.getInt(4))
+    assertEquals(paintedOakGlb.remaining(), paintedOakGlb.getInt(8))
+    val paintedJsonLen = paintedOakGlb.getInt(12)
+    val paintedJsonBytes = ByteArray(paintedJsonLen)
+    paintedOakGlb.duplicate().apply { position(20); get(paintedJsonBytes) }
+    val paintedJsonText = String(paintedJsonBytes, Charsets.UTF_8)
+    assertTrue(paintedJsonText.contains(com.example.scene3d.OakPaintedCardTreeBuilder.NODE_TRUNK))
+    assertTrue(paintedJsonText.contains(com.example.scene3d.OakPaintedCardTreeBuilder.NODE_CANOPY))
+    assertTrue(paintedJsonText.contains("TreeBarkMat"))
+    assertTrue(paintedJsonText.contains("TreeLeafCardMat"))
+
     val discGlb = com.example.scene3d.ForestTreeGlbBuilder.buildTurntableDiscGlb(textureSize = 128)
     assertTrue(discGlb.remaining() > 5_000)
     assertEquals(0x46546C67, discGlb.getInt(0))
@@ -827,6 +850,9 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("model_review_screen").assertIsDisplayed()
     composeRule.onNodeWithTag("model_review_left_editor").assertIsDisplayed()
+    composeRule.onNodeWithTag("model_review_title").assertTextEquals("بلوط نقاشی‌شده")
+    composeRule.onNodeWithTag("model_review_pick_broadleaf_oak").performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("model_review_title").assertTextEquals("بلوط تنومند")
     composeRule.onNodeWithTag("model_review_pick_slender_young").performClick()
     composeRule.waitForIdle()
@@ -837,10 +863,11 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("model_review_pick_gnarled_ancient_oak").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("model_review_title").assertTextEquals("بلوط کهنسال")
-    composeRule.onNodeWithTag("model_review_pick_broadleaf_oak").performClick()
+    composeRule.onNodeWithTag("model_review_pick_oak_painted_test").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("model_review_spin_toggle").assertIsDisplayed()
-    composeRule.onNodeWithTag("model_review_iso_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("model_review_title").assertTextEquals("بلوط نقاشی‌شده")
+    composeRule.onNodeWithTag("model_review_spin_toggle").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("model_review_iso_button").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("model_review_hide_ui_button").assertIsDisplayed()
 
     // Tap Eye icon -> hides all UI panels/buttons except the Eye button itself
@@ -854,7 +881,7 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("model_review_hide_ui_button").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("model_review_left_editor").assertIsDisplayed()
-    composeRule.onNodeWithTag("model_review_close_button").performClick()
+    composeRule.onNodeWithTag("model_review_close_button").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("model_review_screen").assertDoesNotExist()
   }

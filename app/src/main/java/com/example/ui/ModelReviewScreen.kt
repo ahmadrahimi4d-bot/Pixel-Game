@@ -76,6 +76,7 @@ import com.example.scene3d.AtmosphereLightingState
 import com.example.scene3d.FilamentMath
 import com.example.scene3d.ForestTreeGlbBuilder
 import com.example.scene3d.ForestTreeVariant
+import com.example.scene3d.OakPaintedCardTreeBuilder
 import com.example.scene3d.RealTimeDayNightCycle
 import com.example.scene3d.ScenePerfStats
 import com.example.ui.components.ChamferedHudSurface
@@ -121,17 +122,53 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class ReviewModelKind(
-    val variant: ForestTreeVariant,
-    val titleFa: String = variant.titleFa,
-    val specFa: String = variant.specFa,
-    val focusHeightMeters: Float = variant.focusHeightMeters,
-    val defaultDistance: Float = variant.defaultOrbitDistance,
-    val defaultYawDeg: Float = variant.defaultYawDeg,
+    val variant: ForestTreeVariant?,
+    val titleFa: String,
+    val specFa: String,
+    val focusHeightMeters: Float,
+    val defaultDistance: Float,
+    val defaultYawDeg: Float,
 ) {
-    BROADLEAF_OAK(ForestTreeVariant.BROADLEAF_OAK),
-    SLENDER_YOUNG(ForestTreeVariant.SLENDER_YOUNG),
-    LAYERED_PINE(ForestTreeVariant.LAYERED_PINE),
-    GNARLED_ANCIENT_OAK(ForestTreeVariant.GNARLED_ANCIENT_OAK),
+    OAK_PAINTED_TEST(
+        variant = null,
+        titleFa = "بلوط نقاشی‌شده",
+        specFa = "تست ۲.۵ بعدی · تنه سه‌بعدی + برگ نقاشی‌شده",
+        focusHeightMeters = 2.25f,
+        defaultDistance = 9.2f,
+        defaultYawDeg = 6f,
+    ),
+    BROADLEAF_OAK(
+        variant = ForestTreeVariant.BROADLEAF_OAK,
+        titleFa = ForestTreeVariant.BROADLEAF_OAK.titleFa,
+        specFa = ForestTreeVariant.BROADLEAF_OAK.specFa,
+        focusHeightMeters = ForestTreeVariant.BROADLEAF_OAK.focusHeightMeters,
+        defaultDistance = ForestTreeVariant.BROADLEAF_OAK.defaultOrbitDistance,
+        defaultYawDeg = ForestTreeVariant.BROADLEAF_OAK.defaultYawDeg,
+    ),
+    SLENDER_YOUNG(
+        variant = ForestTreeVariant.SLENDER_YOUNG,
+        titleFa = ForestTreeVariant.SLENDER_YOUNG.titleFa,
+        specFa = ForestTreeVariant.SLENDER_YOUNG.specFa,
+        focusHeightMeters = ForestTreeVariant.SLENDER_YOUNG.focusHeightMeters,
+        defaultDistance = ForestTreeVariant.SLENDER_YOUNG.defaultOrbitDistance,
+        defaultYawDeg = ForestTreeVariant.SLENDER_YOUNG.defaultYawDeg,
+    ),
+    LAYERED_PINE(
+        variant = ForestTreeVariant.LAYERED_PINE,
+        titleFa = ForestTreeVariant.LAYERED_PINE.titleFa,
+        specFa = ForestTreeVariant.LAYERED_PINE.specFa,
+        focusHeightMeters = ForestTreeVariant.LAYERED_PINE.focusHeightMeters,
+        defaultDistance = ForestTreeVariant.LAYERED_PINE.defaultOrbitDistance,
+        defaultYawDeg = ForestTreeVariant.LAYERED_PINE.defaultYawDeg,
+    ),
+    GNARLED_ANCIENT_OAK(
+        variant = ForestTreeVariant.GNARLED_ANCIENT_OAK,
+        titleFa = ForestTreeVariant.GNARLED_ANCIENT_OAK.titleFa,
+        specFa = ForestTreeVariant.GNARLED_ANCIENT_OAK.specFa,
+        focusHeightMeters = ForestTreeVariant.GNARLED_ANCIENT_OAK.focusHeightMeters,
+        defaultDistance = ForestTreeVariant.GNARLED_ANCIENT_OAK.defaultOrbitDistance,
+        defaultYawDeg = ForestTreeVariant.GNARLED_ANCIENT_OAK.defaultYawDeg,
+    ),
 }
 
 private fun isReviewRobolectricRuntime(): Boolean =
@@ -167,12 +204,16 @@ private object ReviewGlbCache {
     @Volatile
     private var cachedTurntableBytes: ByteArray? = null
 
-    fun getOrBuild(kind: ReviewModelKind): ReviewPreparedBuffers {
+    fun getOrBuild(kind: ReviewModelKind, context: Context): ReviewPreparedBuffers {
         val mBytes: ByteArray
         val dBytes: ByteArray
         synchronized(this) {
             mBytes = cachedModelBytes.getOrPut(kind) {
-                val buf = ForestTreeGlbBuilder.buildTreeGlb(kind.variant, textureSize = 512)
+                val buf = if (kind == ReviewModelKind.OAK_PAINTED_TEST) {
+                    OakPaintedCardTreeBuilder.buildFromContext(context)
+                } else {
+                    ForestTreeGlbBuilder.buildTreeGlb(requireNotNull(kind.variant), textureSize = 512)
+                }
                 ByteArray(buf.remaining()).also { buf.get(it) }
             }
             var disc = cachedTurntableBytes
@@ -210,9 +251,9 @@ fun ModelReviewScreen(
 ) {
     BackHandler { onClose() }
 
-    var selectedModel by remember { mutableStateOf(ReviewModelKind.BROADLEAF_OAK) }
+    var selectedModel by remember { mutableStateOf(ReviewModelKind.OAK_PAINTED_TEST) }
     var orbitYawDeg by remember { mutableFloatStateOf(selectedModel.defaultYawDeg) }
-    var orbitPitchDeg by remember { mutableFloatStateOf(14f) }
+    var orbitPitchDeg by remember { mutableFloatStateOf(12f) }
     var orbitDistance by remember { mutableFloatStateOf(selectedModel.defaultDistance) }
     var autoSpin by remember { mutableStateOf(true) }
     var reviewHour by remember { mutableFloatStateOf(initialTimeOverrideHours ?: 10.75f) }
@@ -601,7 +642,7 @@ private fun ModelReviewFilamentViewport(
     var prepared by remember { mutableStateOf<Pair<ReviewModelKind, ReviewPreparedBuffers>?>(null) }
     LaunchedEffect(modelKind) {
         prepared = withContext(Dispatchers.Default) {
-            runCatching { modelKind to ReviewGlbCache.getOrBuild(modelKind) }
+            runCatching { modelKind to ReviewGlbCache.getOrBuild(modelKind, context.applicationContext) }
                 .onFailure { Log.e("ModelReviewScreen", "Failed to build review GLB for $modelKind", it) }
                 .getOrNull()
         }
@@ -825,12 +866,15 @@ private class ModelReviewFilamentHost(
         val asset = assetLoader.createAsset(buf) ?: return null
         resourceLoader.loadResources(asset)
         asset.releaseSourceData()
+        val canopyEntity = asset.getFirstEntityByName(OakPaintedCardTreeBuilder.NODE_CANOPY)
         val rm = engine.renderableManager
         for (e in asset.entities) {
             val ri = rm.getInstance(e)
             if (ri != 0) {
                 rm.setCastShadows(ri, castShadows)
-                rm.setReceiveShadows(ri, receiveShadows)
+                // Keep foliage cards casting soft shadows on the ground without muddy card-on-card self-shadowing
+                val isCanopyCardNode = canopyEntity != 0 && e == canopyEntity
+                rm.setReceiveShadows(ri, receiveShadows && !isCanopyCardNode)
             }
         }
         scene.addEntities(asset.entities)
@@ -898,15 +942,16 @@ private class ModelReviewFilamentHost(
         scene.skybox = nextSkybox
 
         val nextRefTex = FilamentMath.createAtmosphereCubemap(engine, state, isSkybox = false, baseSize = 32)
+        // Gentle lifted sky-bounce irradiance prevents ACES from crushing lush painted greens in shadow
         val diffuseIr = floatArrayOf(
-            state.iblSkyTopColor[0] * 0.45f + state.iblHorizonColor[0] * 0.40f + state.iblGroundColor[0] * 0.15f,
-            state.iblSkyTopColor[1] * 0.45f + state.iblHorizonColor[1] * 0.40f + state.iblGroundColor[1] * 0.15f,
-            state.iblSkyTopColor[2] * 0.45f + state.iblHorizonColor[2] * 0.40f + state.iblGroundColor[2] * 0.15f,
+            (state.iblSkyTopColor[0] * 0.50f + state.iblHorizonColor[0] * 0.42f + state.iblGroundColor[0] * 0.22f).coerceAtLeast(0.28f),
+            (state.iblSkyTopColor[1] * 0.50f + state.iblHorizonColor[1] * 0.42f + state.iblGroundColor[1] * 0.22f).coerceAtLeast(0.30f),
+            (state.iblSkyTopColor[2] * 0.50f + state.iblHorizonColor[2] * 0.42f + state.iblGroundColor[2] * 0.22f).coerceAtLeast(0.28f),
         )
         val nextIbl = IndirectLight.Builder()
             .reflections(nextRefTex)
             .irradiance(1, diffuseIr)
-            .intensity(state.iblIntensity)
+            .intensity(state.iblIntensity * 1.18f)
             .build(engine)
         scene.indirectLight = nextIbl
 
